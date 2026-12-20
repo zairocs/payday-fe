@@ -1,0 +1,135 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 25% 97%;
+    --surface: 0 0% 100%;
+    --surface-raised: 210 20% 99%;
+    --foreground: 215 28% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 215 28% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 215 28% 12%;
+    /* Deep emerald-teal accent */
+    --primary: 171 78% 30%;
+    --primary-soft: 171 60% 93%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 20% 94%;
+    --secondary-foreground: 215 28% 12%;
+    --muted: 210 20% 93%;
+    --muted-foreground: 215 14% 44%;
+    --accent: 171 38% 93%;
+    --accent-foreground: 171 78% 22%;
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 158 64% 34%;
+    --success-foreground: 0 0% 100%;
+    --warning: 36 92% 46%;
+    --warning-foreground: 215 28% 12%;
+    --border: 214 20% 88%;
+    --input: 214 20% 86%;
+    --ring: 171 78% 30%;
+    --radius: 1.125rem;
+    --shadow-soft: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+    --shadow-raised: 0 2px 6px rgba(15, 23, 42, 0.05), 0 16px 36px -16px rgba(15, 23, 42, 0.14);
+  }
+
+  .dark {
+    --background: 218 28% 7%;
+    --surface: 218 24% 11%;
+    --surface-raised: 218 22% 14%;
+    --foreground: 210 30% 96%;
+    --card: 218 24% 11%;
+    --card-foreground: 210 30% 96%;
+    --popover: 218 22% 13%;
+    --popover-foreground: 210 30% 96%;
+    --primary: 170 68% 46%;
+    --primary-soft: 171 45% 16%;
+    --primary-foreground: 218 28% 7%;
+    --secondary: 217 20% 16%;
+    --secondary-foreground: 210 30% 96%;
+    --muted: 217 20% 16%;
+    --muted-foreground: 215 16% 64%;
+    --accent: 171 30% 17%;
+    --accent-foreground: 170 68% 62%;
+    --destructive: 0 65% 54%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 158 60% 45%;
+    --success-foreground: 218 28% 7%;
+    --warning: 36 92% 54%;
+    --warning-foreground: 218 28% 7%;
+    --border: 217 18% 20%;
+    --input: 217 18% 22%;
+    --ring: 170 68% 46%;
+    --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -14px rgba(0, 0, 0, 0.55);
+    --shadow-raised: 0 4px 10px rgba(0, 0, 0, 0.4), 0 18px 40px -16px rgba(0, 0, 0, 0.65);
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+
+  /* Hide ugly native number input spin buttons globally */
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type='number'] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+}
+
+@layer components {
+  .fintech-card {
+    @apply rounded-[18px] border border-border/70 bg-card text-card-foreground;
+    box-shadow: var(--shadow-soft);
+  }
+
+  .fintech-card-hover {
+    @apply fintech-card transition-all duration-200;
+  }
+
+  .fintech-card-hover:hover {
+    box-shadow: var(--shadow-raised);
+    transform: translateY(-1px);
+  }
+
+  .glass-bar {
+    background: hsl(var(--background) / 0.78);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  .money {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
