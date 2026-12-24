@@ -14,6 +14,8 @@ export default defineConfig({
     strictPort: false,
   },
   build: {
+    // Vite inlines tiny fonts as data: URLs, which the CSP in vercel.json blocks.
+    assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
     sourcemap: true,
     rollupOptions: {
       output: {
