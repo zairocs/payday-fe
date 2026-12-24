@@ -25,9 +25,15 @@ import {
   computeAllocationsForIncome,
   getPermissionsForRoleId,
   getRoleKeyForRoleId,
+  allocateByPercentage,
+  getContributedThisMonthMinor,
+  validateBucketPercentages,
+  getMonthKey,
+  getBucketSpentMinor,
 } from '@/domain';
 import { ApiError, PageResponse } from './types';
 import { loadMockDb, resetMockDb, saveMockDb } from './mockDb';
+import { mockSession } from './mockSession';
 import { tokenStore } from './tokenStore';
 
 function enrichUser(u: User): User {
@@ -82,6 +88,7 @@ export const apiClient = {
 
     const token = `mock.${crypto.randomUUID()}`;
     tokenStore.set(token);
+    mockSession.set(user.id);
     user.lastLoginAt = new Date().toISOString();
     saveMockDb(db);
 
@@ -155,6 +162,7 @@ export const apiClient = {
 
     const token = `mock.${crypto.randomUUID()}`;
     tokenStore.set(token);
+    mockSession.set(user.id);
     saveMockDb(db);
     return { accessToken: token, user: enrichUser(user) };
   },
@@ -172,6 +180,20 @@ export const apiClient = {
 
   async logout(): Promise<void> {
     tokenStore.clear();
+    mockSession.clear();
+  },
+
+  /** Picks up the last sign-in after a refresh, unless that account was blocked or deleted since. */
+  restoreSession(): User | null {
+    const userId = mockSession.get();
+    if (!userId) return null;
+    const user = loadMockDb().users.find((u) => u.id === userId);
+    if (!user || user.deletedAt !== null || user.status !== UserStatus.ACTIVE) {
+      mockSession.clear();
+      return null;
+    }
+    tokenStore.set(`mock.${crypto.randomUUID()}`);
+    return enrichUser(user);
   },
 
   async updateProfile(
@@ -234,6 +256,63 @@ export const apiClient = {
     db.buckets.push(...created);
     saveMockDb(db);
     return created;
+  },
+
+  /** Changes how salaries are split, and applies it to the current month. */
+  async updateSplit(
+    userId: string,
+    split: Array<{ bucketId: string; percentage: number }>,
+  ): Promise<void> {
+    const db = loadMockDb();
+    const buckets = db.buckets.filter((b) => b.userId === userId && b.deletedAt === null);
+    const next = new Map(split.map((s) => [s.bucketId, s.percentage]));
+    const check = validateBucketPercentages(
+      buckets.map((b) => ({ percentage: next.get(b.id) ?? NaN, deletedAt: null })),
+    );
+    if (!check.valid || next.size !== buckets.length || Number.isNaN(check.totalPercentage)) {
+      throw new ApiError({
+        type: 'https://payday.buckets/errors/validation',
+        title: check.error ?? 'The split must include every bucket once',
+        status: 400,
+      });
+    }
+    const now = new Date().toISOString();
+    for (const bucket of buckets) {
+      bucket.percentage = next.get(bucket.id)!;
+      bucket.updatedAt = now;
+      bucket.version += 1;
+    }
+
+    const month = db.budgetMonths.find(
+      (m) => m.userId === userId && m.isActive && m.deletedAt === null,
+    );
+    if (month) {
+      const allocations = db.allocations.filter(
+        (a) => a.budgetMonthId === month.id && a.deletedAt === null && next.has(a.bucketId),
+      );
+      const before = allocateByPercentage(
+        month.incomeMinor,
+        allocations.map((a) => a.percentage),
+      );
+      const after = allocateByPercentage(
+        month.incomeMinor,
+        allocations.map((a) => next.get(a.bucketId)!),
+      );
+      allocations.forEach((allocation, i) => {
+        const change = after[i]! - before[i]!;
+        allocation.percentage = next.get(allocation.bucketId)!;
+        if (change === 0) return;
+        // Add the difference, so money moved between buckets this month is kept.
+        allocation.allocatedMinor += change;
+        allocation.updatedAt = now;
+        allocation.version += 1;
+        if (allocation.bucketType === BucketType.LOCKED) {
+          allocation.transferred = false;
+          allocation.transferredAt = null;
+        }
+      });
+    }
+    saveMockDb(db);
   },
 
   async getDashboard(userId: string): Promise<{
@@ -458,7 +537,7 @@ export const apiClient = {
   async updateRecurring(
     userId: string,
     id: string,
-    input: { name: string; amountMinor: number; bucketId: string },
+    input: { name: string; amountMinor: number; dayOfMonth: number; bucketId: string },
   ): Promise<RecurringExpense> {
     const db = loadMockDb();
     const item = db.recurring.find((r) => r.id === id && r.userId === userId && r.deletedAt === null);
@@ -467,12 +546,59 @@ export const apiClient = {
     }
     item.name = input.name.trim();
     item.amountMinor = input.amountMinor;
+    item.dayOfMonth = Math.min(28, Math.max(1, input.dayOfMonth));
     item.bucketId = input.bucketId;
     item.updatedAt = new Date().toISOString();
     item.updatedBy = userId;
     item.version += 1;
     saveMockDb(db);
     return item;
+  },
+  /** Logs the bill as an expense and marks it paid for the month (YYYY-MM). A bill is paid once a month. */
+  async payRecurring(
+    userId: string,
+    id: string,
+    monthKey: string,
+    idempotencyKey: string,
+  ): Promise<Expense> {
+    const before = loadMockDb();
+    if (before.idempotencyKeys[idempotencyKey]) {
+      return before.idempotencyKeys[idempotencyKey] as Expense;
+    }
+    const bill = before.recurring.find(
+      (r) => r.id === id && r.userId === userId && r.deletedAt === null,
+    );
+    if (!bill) {
+      throw new ApiError({ type: 'about:blank', title: 'Recurring bill not found', status: 404 });
+    }
+    if (bill.lastLoggedMonthKey === monthKey) {
+      throw new ApiError({
+        type: 'https://payday.buckets/errors/already-paid',
+        title: 'Bill already paid',
+        status: 409,
+        detail: `${bill.name} is already paid this month.`,
+      });
+    }
+    const { id: expenseId } = await apiClient.addExpense(
+      userId,
+      {
+        bucketId: bill.bucketId,
+        amountMinor: bill.amountMinor,
+        note: `Recurring: ${bill.name}`,
+      },
+      idempotencyKey,
+    );
+    const db = loadMockDb();
+    const expense = db.expenses.find((e) => e.id === expenseId)!;
+    expense.relatedRecurringId = id;
+    db.idempotencyKeys[idempotencyKey] = expense;
+    const paid = db.recurring.find((r) => r.id === id)!;
+    paid.lastLoggedMonthKey = monthKey;
+    paid.updatedAt = new Date().toISOString();
+    paid.updatedBy = userId;
+    paid.version += 1;
+    saveMockDb(db);
+    return expense;
   },
   async deleteRecurring(userId: string, id: string): Promise<void> {
     const db = loadMockDb();
@@ -493,7 +619,7 @@ export const apiClient = {
   },
   async createWaitItem(
     userId: string,
-    input: { name: string; priceMinor: number; expectedUses: number; bucketId: string },
+    input: { name: string; priceMinor: number; bucketId: string },
   ): Promise<WaitItem> {
     const db = loadMockDb();
     const user = db.users.find((u) => u.id === userId);
@@ -503,7 +629,6 @@ export const apiClient = {
       name: input.name.trim(),
       priceMinor: input.priceMinor,
       currency: user?.currency ?? 'PKR',
-      expectedUses: Math.max(1, input.expectedUses),
       bucketId: input.bucketId,
       status: WaitItemStatus.WAITING,
       waitUntil: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
@@ -578,7 +703,10 @@ export const apiClient = {
     if (!fund) {
       throw new ApiError({ type: 'about:blank', title: 'Sinking fund not found', status: 404 });
     }
-    fund.savedMinor = Math.min(fund.targetMinor, fund.savedMinor + amountMinor);
+    const added = Math.min(amountMinor, Math.max(0, fund.targetMinor - fund.savedMinor));
+    fund.contributedMinor = getContributedThisMonthMinor(fund) + added;
+    fund.contributedMonthKey = getMonthKey(new Date());
+    fund.savedMinor += added;
     fund.updatedAt = new Date().toISOString();
     fund.version += 1;
     saveMockDb(db);
@@ -765,14 +893,32 @@ export const apiClient = {
     };
   },
 
+  /** Includes their salary and bucket totals, but never individual expenses. */
   async getAdminUserDetail(userId: string) {
     const db = loadMockDb();
     const user = db.users.find((u) => u.id === userId);
     if (!user) {
       throw new ApiError({ type: 'about:blank', title: 'User not found', status: 404 });
     }
+    const { activeMonth, buckets, allocations, expenses } = await this.getDashboard(userId);
     return {
       user: enrichUser(user),
+      month: activeMonth,
+      buckets: buckets.map((b) => {
+        const allocation = allocations.find((a) => a.bucketId === b.id);
+        const allocatedMinor = allocation?.allocatedMinor ?? 0;
+        const spentMinor = getBucketSpentMinor(b.id, expenses);
+        return {
+          id: b.id,
+          name: b.name,
+          percentage: allocation?.percentage ?? b.percentage,
+          locked: b.type === BucketType.LOCKED,
+          transferred: allocation?.transferred ?? false,
+          allocatedMinor,
+          spentMinor,
+          remainingMinor: allocatedMinor - spentMinor,
+        };
+      }),
       sessions: db.sessions.filter((s) => s.userId === userId && s.deletedAt === null),
       activity: db.auditLogs.filter((l) => l.targetUserId === userId || l.actorId === userId),
       counts: {
@@ -823,6 +969,47 @@ export const apiClient = {
       device: 'Admin Console',
       metadata: { roleKey: input.roleKey },
       createdAt: now,
+    });
+    saveMockDb(db);
+    return enrichUser(user);
+  },
+
+  async updateAdminUser(
+    actor: User,
+    userId: string,
+    input: { name: string; email: string },
+  ): Promise<User> {
+    const db = loadMockDb();
+    const user = db.users.find((u) => u.id === userId && u.deletedAt === null);
+    if (!user) throw new ApiError({ type: 'about:blank', title: 'User not found', status: 404 });
+    const name = input.name.trim();
+    const email = input.email.trim().toLowerCase();
+    if (db.users.some((u) => u.id !== userId && u.email === email && u.deletedAt === null)) {
+      throw new ApiError({
+        type: 'about:blank',
+        title: 'Another account already uses this email.',
+        status: 409,
+      });
+    }
+    const changed = [name !== user.name && 'name', email !== user.email && 'email'].filter(Boolean);
+    if (changed.length === 0) return enrichUser(user);
+
+    Object.assign(user, { name, email });
+    user.updatedAt = new Date().toISOString();
+    user.updatedBy = actor.id;
+    user.version += 1;
+    db.auditLogs.unshift({
+      id: crypto.randomUUID(),
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: AuditAction.USER_UPDATED,
+      targetUserId: user.id,
+      targetEmail: user.email,
+      reason: `Changed ${changed.join(' and ')}`,
+      ipAddress: '127.0.0.1',
+      device: 'Admin Console',
+      metadata: {},
+      createdAt: user.updatedAt,
     });
     saveMockDb(db);
     return enrichUser(user);
@@ -946,7 +1133,10 @@ export const apiClient = {
     return db.auditLogs;
   },
 
+  /** Also signs out, since the account in use may no longer exist. */
   resetDemoData() {
+    tokenStore.clear();
+    mockSession.clear();
     return resetMockDb();
   },
 };

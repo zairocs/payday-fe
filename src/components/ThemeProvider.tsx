@@ -1,14 +1,9 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ThemeMode } from '@/domain';
-
-interface ThemeContextValue {
-  theme: ThemeMode;
-  setTheme: (theme: ThemeMode) => void;
-}
-
-const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
+import { ThemeContext } from '@/components/useTheme';
 
 const STORAGE_KEY = 'payday_buckets_theme';
+const DARK_QUERY = '(prefers-color-scheme: dark)';
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -16,26 +11,25 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return saved ?? ThemeMode.SYSTEM;
   });
 
+  const [deviceDark, setDeviceDark] = useState(() => window.matchMedia(DARK_QUERY).matches);
+  const isDark = theme === ThemeMode.SYSTEM ? deviceDark : theme === ThemeMode.DARK;
+
+  useEffect(() => {
+    const query = window.matchMedia(DARK_QUERY);
+    const update = () => setDeviceDark(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.remove('light', 'dark');
-    const resolved =
-      theme === ThemeMode.SYSTEM
-        ? window.matchMedia('(prefers-color-scheme: dark)').matches
-          ? 'dark'
-          : 'light'
-        : theme;
-    root.classList.add(resolved);
-    localStorage.setItem(STORAGE_KEY, theme);
-  }, [theme]);
+    root.classList.toggle('dark', isDark);
+    root.classList.toggle('light', !isDark);
+  }, [isDark]);
 
-  return <ThemeContext.Provider value={{ theme, setTheme }}>{children}</ThemeContext.Provider>;
-}
+  useEffect(() => localStorage.setItem(STORAGE_KEY, theme), [theme]);
 
-export function useTheme(): ThemeContextValue {
-  const ctx = useContext(ThemeContext);
-  if (!ctx) {
-    throw new Error('useTheme must be used within ThemeProvider');
-  }
-  return ctx;
+  return (
+    <ThemeContext.Provider value={{ theme, isDark, setTheme }}>{children}</ThemeContext.Provider>
+  );
 }

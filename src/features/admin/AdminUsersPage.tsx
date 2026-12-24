@@ -1,195 +1,166 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
-import { RoleKey, UserStatus } from '@/domain';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Plus, Search } from 'lucide-react';
+import { UserStatus, type User } from '@/domain';
 import { apiClient } from '@/lib/api/client';
+import { formatDate } from '@/lib/date';
 import { useAuthStore } from '@/store/authStore';
+import { Button } from '@/components/ui/Button';
+import { PlainTable, type Column } from '@/components/ui/DataTable';
+import { SelectField, TextField } from '@/components/ui/Field';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
+import { Pagination } from '@/components/ui/Pagination';
+import { Panel } from '@/components/ui/Panel';
+import { EmptyState, ErrorState } from '@/components/ui/States';
+import { pageCount, usePageState } from '@/components/ui/usePagination';
+import { InviteUserDialog } from '@/features/admin/components/InviteUserDialog';
+import { UserActions } from '@/features/admin/components/UserActions';
+import { UserStatusText } from '@/features/admin/components/UserStatusText';
+import { ROLE_LABELS, STATUS_LABELS, toOptions } from '@/features/admin/labels';
+
+const STATUS_OPTIONS = [{ value: 'ALL', label: 'All statuses' }, ...toOptions(STATUS_LABELS)];
 
 export function AdminUsersPage() {
   const actor = useAuthStore((s) => s.user);
-  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ALL');
-  const [includeDeleted, setIncludeDeleted] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newEmail, setNewEmail] = useState('');
-  const [newRole, setNewRole] = useState<RoleKey>(RoleKey.USER);
+  const paging = usePageState();
+  const [inviteOpen, setInviteOpen] = useState(false);
 
-  const { data } = useQuery({
-    queryKey: ['adminUsers', search, status, includeDeleted],
+  const { data, isError, isPlaceholderData, refetch } = useQuery({
+    queryKey: ['adminUsers', search, status, paging.page, paging.pageSize],
     queryFn: () =>
-      apiClient.listAdminUsers({ page: 1, limit: 50, search, status, includeDeleted }),
+      apiClient.listAdminUsers({
+        page: paging.page,
+        limit: paging.pageSize,
+        search,
+        status,
+        // Deleted accounts only show when that status is chosen.
+        includeDeleted: status === UserStatus.DELETED,
+      }),
+    placeholderData: keepPreviousData,
   });
 
-  const createMutation = useMutation({
-    mutationFn: () =>
-      apiClient.createAdminUser(actor!, { name: newName, email: newEmail, roleKey: newRole }),
-    onSuccess: () => {
-      setNewName('');
-      setNewEmail('');
-      queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
-      toast.success('User invited (mock)');
+  if (isError) return <ErrorState title="Users didn’t load" onRetry={() => refetch()} />;
+  if (!data) return <PageSkeleton label="Loading users" />;
+
+  // Blocking, deleting or restoring under a filter can empty the last page, so step back to one with rows.
+  const lastPage = pageCount(data.total, paging.pageSize);
+  if (!isPlaceholderData && paging.page > lastPage) paging.setPage(lastPage);
+
+  const joined = (u: User) => formatDate(u.createdAt, actor?.locale);
+  const nameLink = (u: User) => (
+    <Link
+      to={`/admin/users/${u.id}`}
+      className="break-words font-semibold text-accent-foreground hover:underline"
+    >
+      {u.name}
+    </Link>
+  );
+
+  const columns: Column<User>[] = [
+    {
+      header: 'User',
+      cell: (u) => (
+        <>
+          {nameLink(u)}
+          <p className="break-all text-muted-foreground">{u.email}</p>
+        </>
+      ),
     },
-    onError: (err: Error) => toast.error(err.message),
-  });
-
-  const blockMutation = useMutation({
-    mutationFn: ({ id, blocked }: { id: string; blocked: boolean }) =>
-      apiClient.setUserBlocked(actor!, id, blocked, blocked ? 'Suspended by admin' : 'Unblocked by admin'),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
-      toast.success('User status updated');
+    { header: 'Role', cell: (u) => u.roleKey && ROLE_LABELS[u.roleKey] },
+    { header: 'Status', cell: (u) => <UserStatusText status={u.status} /> },
+    { header: 'Joined', className: 'whitespace-nowrap text-muted-foreground', cell: joined },
+    {
+      header: 'Actions',
+      hideHeader: true,
+      className: 'w-px pl-6 text-right',
+      cell: (u) => <UserActions user={u} />,
     },
-    onError: (err: Error) => toast.error(err.message),
-  });
-
-  const restoreMutation = useMutation({
-    mutationFn: (id: string) => apiClient.restoreUser(actor!, id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
-      toast.success('User restored');
-    },
-  });
-
-  const users = data?.items ?? [];
+  ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Users</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage accounts, status, and soft-deleted restorations.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Link to="/admin" className="rounded-lg border px-3 py-1.5 text-sm hover:bg-accent">
-            Overview
-          </Link>
-          <Link to="/admin/audit" className="rounded-lg border px-3 py-1.5 text-sm hover:bg-accent">
-            Audit Log
-          </Link>
-        </div>
-      </div>
-
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!newName.trim() || !newEmail.trim()) return;
-          createMutation.mutate();
-        }}
-        className="rounded-xl border bg-card p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
-      >
-        <input
-          required
-          placeholder="Name"
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          className="rounded-lg border bg-background px-3 py-2 text-sm"
-        />
-        <input
-          required
-          type="email"
-          placeholder="Email"
-          value={newEmail}
-          onChange={(e) => setNewEmail(e.target.value)}
-          className="rounded-lg border bg-background px-3 py-2 text-sm"
-        />
-        <select
-          value={newRole}
-          onChange={(e) => setNewRole(e.target.value as RoleKey)}
-          className="rounded-lg border bg-background px-3 py-2 text-sm"
-        >
-          <option value={RoleKey.USER}>USER</option>
-          <option value={RoleKey.SUPER_ADMIN}>SUPER_ADMIN</option>
-        </select>
-        <button
-          type="submit"
-          className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm font-medium"
-        >
-          Invite user
-        </button>
-      </form>
-
-      <div className="flex flex-wrap gap-3 items-center">
-        <input
-          placeholder="Search name or email..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="rounded-lg border bg-background px-3 py-1.5 text-sm w-64"
-        />
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          className="rounded-lg border bg-background px-3 py-1.5 text-sm"
-        >
-          <option value="ALL">All statuses</option>
-          <option value={UserStatus.ACTIVE}>ACTIVE</option>
-          <option value={UserStatus.BLOCKED}>BLOCKED</option>
-          <option value={UserStatus.DELETED}>DELETED</option>
-        </select>
-        <label className="inline-flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={includeDeleted}
-            onChange={(e) => setIncludeDeleted(e.target.checked)}
+    <div className="space-y-4 md:space-y-5">
+      <PageHeader
+        title="Users"
+        description="Invite people and manage their accounts."
+        action={
+          <Button fullWidth="mobile" onClick={() => setInviteOpen(true)} icon={Plus}>
+            Invite user
+          </Button>
+        }
+      />
+      <Panel>
+        <div className="grid items-end gap-4 p-4 sm:grid-cols-[minmax(0,20rem)_12rem] sm:justify-start md:px-5">
+          <TextField
+            label="Search"
+            type="search"
+            icon={Search}
+            placeholder="Name or email"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              paging.setPage(1);
+            }}
           />
-          Show deleted
-        </label>
-      </div>
+          <SelectField
+            label="Status"
+            options={STATUS_OPTIONS}
+            value={status}
+            onChange={(next) => {
+              setStatus(next);
+              paging.setPage(1);
+            }}
+          />
+        </div>
+        {data.items.length === 0 ? (
+          <EmptyState
+            title="No users match"
+            description="Try another name or email, or show all statuses."
+            action={
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSearch('');
+                  setStatus('ALL');
+                }}
+              >
+                Show all users
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            <PlainTable
+              label="Users"
+              columns={columns}
+              rows={data.items}
+              rowKey={(u) => u.id}
+              card={(u) => (
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 text-sm">
+                    <span className="text-base">{nameLink(u)}</span>
+                    <p className="break-all text-muted-foreground">{u.email}</p>
+                    <p className="mt-1 flex flex-wrap items-center gap-x-3">
+                      <span>{u.roleKey && ROLE_LABELS[u.roleKey]}</span>
+                      <UserStatusText status={u.status} />
+                    </p>
+                    <p className="text-muted-foreground">Joined {joined(u)}</p>
+                  </div>
+                  <div className="shrink-0">
+                    <UserActions user={u} />
+                  </div>
+                </div>
+              )}
+            />
+            <Pagination {...paging} label="Users" total={data.total} />
+          </>
+        )}
+      </Panel>
 
-      <div className="rounded-xl border bg-card overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
-            <tr>
-              <th className="p-3">User</th>
-              <th className="p-3">Role</th>
-              <th className="p-3">Status</th>
-              <th className="p-3">Created</th>
-              <th className="p-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {users.map((u) => (
-              <tr key={u.id}>
-                <td className="p-3">
-                  <Link to={`/admin/users/${u.id}`} className="font-medium text-primary hover:underline">
-                    {u.name}
-                  </Link>
-                  <div className="text-xs text-muted-foreground">{u.email}</div>
-                </td>
-                <td className="p-3">{u.roleKey}</td>
-                <td className="p-3">{u.status}</td>
-                <td className="p-3 text-xs text-muted-foreground">{u.createdAt.slice(0, 10)}</td>
-                <td className="p-3 text-right space-x-2">
-                  {u.deletedAt ? (
-                    <button
-                      type="button"
-                      onClick={() => restoreMutation.mutate(u.id)}
-                      className="rounded border px-2.5 py-1 text-xs hover:bg-accent"
-                    >
-                      Restore
-                    </button>
-                  ) : u.id !== actor?.id ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        blockMutation.mutate({ id: u.id, blocked: u.status !== UserStatus.BLOCKED })
-                      }
-                      className="rounded border px-2.5 py-1 text-xs hover:bg-accent"
-                    >
-                      {u.status === UserStatus.BLOCKED ? 'Unblock' : 'Block'}
-                    </button>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">You</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <InviteUserDialog open={inviteOpen} onClose={() => setInviteOpen(false)} />
     </div>
   );
 }

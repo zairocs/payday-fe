@@ -2,154 +2,197 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Download, RefreshCw } from 'lucide-react';
+import { Download, MonitorSmartphone, Pencil, RefreshCw, ShieldCheck, SunMoon } from 'lucide-react';
+import { ThemeMode, type User } from '@/domain';
 import { apiClient } from '@/lib/api/client';
+import { downloadFile } from '@/lib/download';
+import { nameField } from '@/lib/validation';
 import { useAuthStore } from '@/store/authStore';
+import { useTheme } from '@/components/useTheme';
+import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
+import { Segmented } from '@/components/ui/ChoiceGroup';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { TextField } from '@/components/ui/Field';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { Panel } from '@/components/ui/Panel';
+import { EditSettingDialog } from '@/features/settings/components/EditSettingDialog';
+import { SettingRow } from '@/features/settings/components/SettingRow';
+
+const THEMES = [
+  { value: ThemeMode.LIGHT, label: 'Light' },
+  { value: ThemeMode.DARK, label: 'Dark' },
+  { value: ThemeMode.SYSTEM, label: 'Auto' },
+] as const;
 
 export function SettingsPage() {
   const user = useAuthStore((s) => s.user);
+  return user && <Settings user={user} />;
+}
+
+function Settings({ user }: { user: User }) {
   const setUser = useAuthStore((s) => s.setUser);
-  const [name, setName] = useState(user?.name ?? '');
-  const [locale, setLocale] = useState(user?.locale ?? 'en-US');
-  const [waitThreshold, setWaitThreshold] = useState(
-    String((user?.waitThresholdMinor ?? 5000) / 100),
-  );
+  const { theme, setTheme } = useTheme();
+  const [editingName, setEditingName] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
 
   const { data: sessions = [] } = useQuery({
-    queryKey: ['sessions', user?.id],
-    queryFn: () => apiClient.listSessions(user!.id),
-    enabled: Boolean(user),
+    queryKey: ['sessions', user.id],
+    queryFn: () => apiClient.listSessions(user.id),
   });
 
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    if (!user) return;
-    const updated = await apiClient.updateProfile(user.id, {
-      name,
-      currency: 'PKR',
-      locale,
-      waitThresholdMinor: Math.round(Number(waitThreshold) * 100),
-    });
-    setUser(updated);
-    toast.success('Settings saved');
+  async function save(
+    patch: Parameters<typeof apiClient.updateProfile>[1],
+    message: string,
+  ): Promise<boolean> {
+    try {
+      setUser(await apiClient.updateProfile(user.id, patch));
+      toast.success(message);
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Your change wasn’t saved. Try again.');
+      return false;
+    }
   }
 
-  async function handleExportJson() {
-    if (!user) return;
-    const data = await apiClient.exportUserData(user.id);
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `payday-buckets-export-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success('Exported JSON');
+  async function exportData() {
+    try {
+      const data = await apiClient.exportUserData(user.id);
+      downloadFile(
+        `paydrop-export-${new Date().toISOString().slice(0, 10)}.json`,
+        JSON.stringify(data, null, 2),
+        'application/json',
+      );
+      toast.success('Data exported');
+    } catch {
+      toast.error('Your data wasn’t exported. Try again.');
+    }
   }
 
-  function handleResetDemo() {
+  function loadDemoData() {
     apiClient.resetDemoData();
-    toast.success('Demo data reloaded');
     window.location.reload();
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Settings & profile</h1>
-        <p className="text-sm text-muted-foreground">
-          Manage your profile, locale, wait-queue threshold, and data export.
-        </p>
-      </div>
+    <div className="space-y-4 md:space-y-5">
+      <PageHeader title="Settings" description="Your profile, preferences and data." />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <form onSubmit={handleSave} className="lg:col-span-7 fintech-card p-6 space-y-4">
-          <h2 className="font-semibold text-base">Profile & preferences</h2>
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">Name</label>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm"
-            />
+      <Panel>
+        <div className="flex flex-wrap items-center gap-4 p-4 md:p-5">
+          <Avatar name={user.name} size="lg" />
+          <div className="min-w-0 flex-1">
+            <h2 className="break-words text-lg font-semibold leading-snug">{user.name}</h2>
+            <p className="break-all text-sm text-muted-foreground">{user.email}</p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Locale</label>
-              <input
-                value={locale}
-                onChange={(e) => setLocale(e.target.value)}
-                className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Wait threshold (PKR)</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={waitThreshold}
-                onChange={(e) => setWaitThreshold(e.target.value)}
-                className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm money"
-              />
-            </div>
-          </div>
-          <button
-            type="submit"
-            className="rounded-xl bg-primary text-primary-foreground px-5 py-2.5 text-sm font-semibold"
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={Pencil}
+            fullWidth="mobile"
+            onClick={() => setEditingName(true)}
           >
-            Save changes
-          </button>
-        </form>
-
-        <div className="lg:col-span-5 space-y-5">
-          <section className="fintech-card p-6 space-y-3">
-            <h2 className="font-semibold text-base">Data & demo controls</h2>
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={handleExportJson}
-                className="inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium hover:bg-accent"
-              >
-                <Download className="h-4 w-4" /> Export JSON
-              </button>
-              <button
-                type="button"
-                onClick={handleResetDemo}
-                className="inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium hover:bg-accent"
-              >
-                <RefreshCw className="h-4 w-4" /> Load demo data
-              </button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Sample data is clearly labeled and stored only in your browser for Phase 1. Read our{' '}
-              <Link to="/privacy" className="text-primary hover:underline">
-                Privacy Policy
-              </Link>
-              .
-            </p>
-          </section>
-
-          <section className="fintech-card p-6 space-y-3">
-            <h2 className="font-semibold text-base">Active sessions</h2>
-            {sessions.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No active sessions listed.</p>
-            ) : (
-              sessions.map((s) => (
-                <div key={s.id} className="rounded-xl border p-3.5 text-sm flex justify-between">
-                  <div>
-                    <div className="font-medium">{s.device}</div>
-                    <div className="text-xs text-muted-foreground">IP: {s.ipAddress}</div>
-                  </div>
-                  <span className="text-xs text-emerald-600 font-semibold">
-                    {s.isCurrent ? 'Current' : 'Active'}
-                  </span>
-                </div>
-              ))
-            )}
-          </section>
+            Edit name
+          </Button>
         </div>
+      </Panel>
+
+      <div className="grid gap-4 md:gap-5 xl:grid-cols-2">
+        <div className="flex flex-col gap-4 md:gap-5">
+          <Panel title="Preferences">
+            <ul className="divide-y border-t">
+              <SettingRow icon={SunMoon} title="Theme" description="Light, dark or automatic." wide>
+                <Segmented
+                  label="Theme"
+                  hideLabel
+                  options={THEMES}
+                  value={theme}
+                  onChange={setTheme}
+                />
+              </SettingRow>
+            </ul>
+          </Panel>
+
+          <Panel title="Signed-in devices" className="flex-1">
+            <ul className="divide-y border-t">
+              {sessions.length === 0 && (
+                <SettingRow icon={MonitorSmartphone} title="No other devices are signed in" />
+              )}
+              {sessions.map((session) => (
+                <SettingRow
+                  key={session.id}
+                  icon={MonitorSmartphone}
+                  title={session.device}
+                  description={`IP address ${session.ipAddress}`}
+                >
+                  <span className="text-sm text-muted-foreground">
+                    {session.isCurrent ? 'This device' : 'Signed in'}
+                  </span>
+                </SettingRow>
+              ))}
+            </ul>
+          </Panel>
+        </div>
+
+        <Panel title="Your data" description="Stored in this browser only.">
+          <ul className="divide-y border-t">
+            <SettingRow
+              icon={Download}
+              title="Export"
+              description="Download everything as a JSON file."
+            >
+              <Button variant="secondary" size="sm" aria-label="Export data" onClick={exportData}>
+                Export
+              </Button>
+            </SettingRow>
+            <SettingRow
+              icon={RefreshCw}
+              title="Demo data"
+              description="Replace everything with sample data."
+            >
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label="Load demo data"
+                onClick={() => setResetOpen(true)}
+              >
+                Load
+              </Button>
+            </SettingRow>
+            <SettingRow
+              icon={ShieldCheck}
+              title="Privacy policy"
+              description="What is stored, and who can see it."
+            >
+              <Button asChild variant="secondary" size="sm">
+                <Link to="/privacy" aria-label="Read the privacy policy">
+                  Read
+                </Link>
+              </Button>
+            </SettingRow>
+          </ul>
+        </Panel>
       </div>
+
+      <EditSettingDialog
+        open={editingName}
+        title="Edit name"
+        field={nameField}
+        initial={user.name}
+        onSave={(name) => save({ name }, 'Name saved')}
+        onClose={() => setEditingName(false)}
+      >
+        {(input) => <TextField label="Name" autoComplete="name" autoFocus {...input} />}
+      </EditSettingDialog>
+      <ConfirmDialog
+        open={resetOpen}
+        onClose={() => setResetOpen(false)}
+        title="Load demo data?"
+        description="This replaces everything you’ve added with sample data and signs you out. It can’t be undone."
+        confirmLabel="Load demo data"
+        destructive
+        onConfirm={loadDemoData}
+      />
     </div>
   );
 }

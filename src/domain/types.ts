@@ -140,7 +140,6 @@ export interface WaitItem extends BaseEntity {
   name: string;
   priceMinor: number;
   currency: CurrencyCode;
-  expectedUses: number; // >= 1
   bucketId: UUID;
   status: WaitItemStatus;
   waitUntil: IsoTimestamp; // createdAt + 7 days
@@ -154,6 +153,9 @@ export interface SinkingFund extends BaseEntity {
   savedMinor: number;
   currency: CurrencyCode;
   dueMonth: string; // YYYY-MM
+  /** The month of the latest contribution, and how much was added in it. */
+  contributedMonthKey?: string;
+  contributedMinor?: number;
   bucketId: UUID;
 }
 

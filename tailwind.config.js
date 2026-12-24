@@ -1,3 +1,5 @@
+import animate from 'tailwindcss-animate';
+
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: ['class'],
@@ -12,18 +14,20 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['"Hanken Grotesk Variable"', 'system-ui', '-apple-system', 'sans-serif'],
       },
       colors: {
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
         background: 'hsl(var(--background))',
+        hero: 'hsl(var(--hero))',
         surface: 'hsl(var(--surface))',
         'surface-raised': 'hsl(var(--surface-raised))',
         foreground: 'hsl(var(--foreground))',
         primary: {
           DEFAULT: 'hsl(var(--primary))',
+          hover: 'hsl(var(--primary-hover))',
           soft: 'hsl(var(--primary-soft))',
           foreground: 'hsl(var(--primary-foreground))',
         },
@@ -60,6 +64,12 @@ export default {
           foreground: 'hsl(var(--warning-foreground))',
         },
       },
+      boxShadow: {
+        button: 'var(--shadow-button)',
+        'button-hover': 'var(--shadow-button-hover)',
+        control: 'var(--shadow-control)',
+        raised: 'var(--shadow-raised)',
+      },
       borderRadius: {
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 4px)',
@@ -67,5 +77,5 @@ export default {
       },
     },
   },
-  plugins: [require('tailwindcss-animate')],
+  plugins: [animate],
 };

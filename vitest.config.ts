@@ -1,12 +1,13 @@
-import path from 'path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
-import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  plugins: [react()],
+  // Vitest 2 bundles Vite 5, whose plugin types clash with the app's Vite 6 React plugin.
+  // Tests only need the JSX transform, which esbuild provides.
+  esbuild: { jsx: 'automatic' },
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
   test: {

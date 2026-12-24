@@ -15,7 +15,7 @@ npm run dev
 ## Scripts
 
 - `npm run dev` — Start Vite dev server
-- `npm run type-check` — Strict TypeScript check (`tsc --noEmit`)
+- `npm run type-check` — Strict TypeScript check (`tsc -b`)
 - `npm run lint` — ESLint with zero warnings allowed
 - `npm run test` — Run Vitest unit tests (including `/src/domain`)
 - `npm run build` — Production build (`tsc -b && vite build`)
