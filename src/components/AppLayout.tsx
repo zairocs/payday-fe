@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { PermissionKey, ThemeMode, can } from '@/domain';
 import { useAuthStore } from '@/store/authStore';
-import { useTheme } from '@/components/ThemeProvider';
+import { useTheme } from '@/components/useTheme';
 import { apiClient } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { CommandPalette } from '@/components/CommandPalette';
