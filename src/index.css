@@ -3,68 +3,97 @@
 @tailwind utilities;
 
 @layer base {
+  /* Keeps anything scrolled to clear of the sticky top bar. */
+  html {
+    scroll-padding-top: 5rem;
+  }
+
   :root {
-    --background: 210 25% 97%;
+    --background: 216 33% 97%;
     --surface: 0 0% 100%;
-    --surface-raised: 210 20% 99%;
-    --foreground: 215 28% 12%;
+    --surface-raised: 214 36% 98%;
+    --foreground: 222 47% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 215 28% 12%;
+    --card-foreground: 222 47% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 215 28% 12%;
-    /* Deep emerald-teal accent */
-    --primary: 171 78% 30%;
-    --primary-soft: 171 60% 93%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 221 76% 44%;
+    --primary-hover: 222 78% 37%;
+    --primary-soft: 219 80% 95%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 210 20% 94%;
-    --secondary-foreground: 215 28% 12%;
-    --muted: 210 20% 93%;
-    --muted-foreground: 215 14% 44%;
-    --accent: 171 38% 93%;
-    --accent-foreground: 171 78% 22%;
-    --destructive: 0 72% 48%;
-    --destructive-foreground: 0 0% 100%;
-    --success: 158 64% 34%;
-    --success-foreground: 0 0% 100%;
-    --warning: 36 92% 46%;
-    --warning-foreground: 215 28% 12%;
-    --border: 214 20% 88%;
-    --input: 214 20% 86%;
-    --ring: 171 78% 30%;
-    --radius: 1.125rem;
-    --shadow-soft: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
-    --shadow-raised: 0 2px 6px rgba(15, 23, 42, 0.05), 0 16px 36px -16px rgba(15, 23, 42, 0.14);
+    --secondary: 214 30% 94%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 214 30% 94%;
+    --muted-foreground: 215 22% 36%;
+    --accent: 219 80% 95%;
+    --accent-foreground: 222 74% 39%;
+    --destructive: 0 72% 41%;
+    --destructive-foreground: 0 0% 100%; /* #FFFFFF */
+    --success: 161 84% 23%;
+    --success-foreground: 0 0% 100%; /* #FFFFFF */
+    --warning: 215 22% 36%;
+    --warning-foreground: 0 0% 100%; /* #FFFFFF */
+    --border: 214 26% 88%;
+    --input: 215 15% 55%;
+    --ring: 221 76% 44%;
+    --radius: 0.625rem;
+    /* The one filled card: safe to spend. */
+    --hero: 222 70% 37%;
+    /* Glass: top and bottom bars and modals, where content passes behind. */
+    --glass-bg: rgb(255 255 255 / 0.8);
+    --glass-bg-strong: rgb(255 255 255 / 0.93);
+    --glass-border: rgb(255 255 255 / 0.9);
+    --glass-edge: hsl(214 26% 88%);
+    --glass-shadow: 0 8px 28px -12px rgb(15 23 42 / 0.18);
+    /* A lit top edge and a soft blue shadow give the main button some depth. */
+    --shadow-button:
+      inset 0 1px 0 rgb(255 255 255 / 0.22), 0 1px 2px rgb(15 23 42 / 0.24),
+      0 4px 10px -3px hsl(var(--primary) / 0.45);
+    --shadow-button-hover:
+      inset 0 1px 0 rgb(255 255 255 / 0.22), 0 2px 4px rgb(15 23 42 / 0.24),
+      0 8px 18px -4px hsl(var(--primary) / 0.5);
+    --shadow-control: 0 1px 2px rgb(15 23 42 / 0.08);
+    --shadow-raised: 0 20px 48px -16px rgb(15 23 42 / 0.32);
   }
 
   .dark {
-    --background: 218 28% 7%;
-    --surface: 218 24% 11%;
-    --surface-raised: 218 22% 14%;
-    --foreground: 210 30% 96%;
-    --card: 218 24% 11%;
-    --card-foreground: 210 30% 96%;
-    --popover: 218 22% 13%;
-    --popover-foreground: 210 30% 96%;
-    --primary: 170 68% 46%;
-    --primary-soft: 171 45% 16%;
-    --primary-foreground: 218 28% 7%;
-    --secondary: 217 20% 16%;
-    --secondary-foreground: 210 30% 96%;
-    --muted: 217 20% 16%;
-    --muted-foreground: 215 16% 64%;
-    --accent: 171 30% 17%;
-    --accent-foreground: 170 68% 62%;
-    --destructive: 0 65% 54%;
-    --destructive-foreground: 0 0% 100%;
-    --success: 158 60% 45%;
-    --success-foreground: 218 28% 7%;
-    --warning: 36 92% 54%;
-    --warning-foreground: 218 28% 7%;
-    --border: 217 18% 20%;
-    --input: 217 18% 22%;
-    --ring: 170 68% 46%;
-    --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -14px rgba(0, 0, 0, 0.55);
-    --shadow-raised: 0 4px 10px rgba(0, 0, 0, 0.4), 0 18px 40px -16px rgba(0, 0, 0, 0.65);
+    --background: 222 44% 7%;
+    --surface: 221 35% 11.5%;
+    --surface-raised: 221 31% 14.5%;
+    --foreground: 213 34% 94%;
+    --card: 221 35% 11.5%;
+    --card-foreground: 213 34% 94%;
+    --popover: 221 31% 14.5%;
+    --popover-foreground: 213 34% 94%;
+    --primary: 221 78% 54%;
+    --primary-hover: 221 74% 48%;
+    --primary-soft: 220 48% 21%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 219 27% 19%;
+    --secondary-foreground: 213 34% 94%;
+    --muted: 219 27% 19%;
+    --muted-foreground: 215 20% 70%;
+    --accent: 220 48% 21%;
+    --accent-foreground: 214 95% 80%;
+    --destructive: 0 86% 75%;
+    --destructive-foreground: 0 70% 10.6%; /* #2E0808 */
+    --success: 158 55% 56%;
+    --success-foreground: 137 61% 8%; /* #08210F */
+    --warning: 215 20% 70%;
+    --warning-foreground: 229 63% 11.6%; /* #0B1230 */
+    --border: 219 25% 21%;
+    --input: 217 16% 48%;
+    --ring: 214 95% 80%;
+    --hero: 222 58% 34%;
+    --glass-bg: hsl(221 35% 11.5% / 0.82);
+    --glass-bg-strong: hsl(221 33% 13% / 0.95);
+    --glass-border: rgb(255 255 255 / 0.1);
+    --glass-edge: hsl(219 25% 21%);
+    --glass-shadow: 0 10px 32px -12px rgb(0 0 0 / 0.6);
+    --shadow-button: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 1px 2px rgb(0 0 0 / 0.5);
+    --shadow-button-hover: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 4px 14px -4px rgb(0 0 0 / 0.7);
+    --shadow-control: 0 1px 2px rgb(0 0 0 / 0.3);
+    --shadow-raised: 0 20px 56px -16px rgb(0 0 0 / 0.8);
   }
 
   * {
@@ -73,14 +102,22 @@
 
   body {
     @apply bg-background text-foreground;
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     font-size: 15px;
     line-height: 1.5;
-    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
+  /*
+   * The focus ring is for people using the keyboard, so it hides after a click or tap.
+   * Menus and dialogs hold focus themselves but aren't controls, so they never show it.
+   * :where() keeps this easy for a component to override.
+   */
   :focus-visible {
-    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+    outline: none;
+  }
+
+  :where(html[data-input='keyboard'])
+    :focus-visible:where(:not([role='menu'], [role='dialog'], [role='alertdialog'])) {
+    @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
 
   /* Hide ugly native number input spin buttons globally */
@@ -97,29 +134,65 @@
 }
 
 @layer components {
-  .fintech-card {
-    @apply rounded-[18px] border border-border/70 bg-card text-card-foreground;
-    box-shadow: var(--shadow-soft);
+  /*
+   * The sidebar is navy in both themes. It redefines the colour tokens, so everything inside it
+   * follows without needing its own styles.
+   */
+  .sidebar {
+    --surface: 222 47% 11%;
+    --foreground: 214 32% 88%;
+    --muted: 220 36% 18%;
+    --muted-foreground: 215 20% 68%;
+    --border: 220 30% 20%;
+    --primary: 221 76% 48%;
+    --primary-foreground: 0 0% 100%;
+    --primary-soft: 221 76% 48%;
+    --accent-foreground: 0 0% 100%;
+    --ring: 214 95% 80%;
   }
 
-  .fintech-card-hover {
-    @apply fintech-card transition-all duration-200;
+  .dark .sidebar {
+    --surface: 223 50% 5.5%;
+    --muted: 220 32% 14%;
+    --border: 220 30% 15%;
   }
 
-  .fintech-card-hover:hover {
-    box-shadow: var(--shadow-raised);
-    transform: translateY(-1px);
-  }
-
+  /* Edge-to-edge bars: a single hairline instead of a frame. */
   .glass-bar {
-    background: hsl(var(--background) / 0.78);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background: var(--glass-bg);
+    border-color: var(--glass-edge);
+    backdrop-filter: blur(18px) saturate(1.4);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
   }
 
-  .money {
+  /* Modals hold forms, so they stay close to solid. */
+  .glass-modal {
+    background: var(--glass-bg-strong);
+    border: 1px solid var(--glass-border);
+    box-shadow:
+      0 0 0 1px var(--glass-edge),
+      var(--shadow-raised);
+    backdrop-filter: blur(24px) saturate(1.4);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  }
+
+  /* Digits share one width everywhere, so amounts line up. */
+  .money,
+  .figure {
     font-variant-numeric: tabular-nums;
+  }
+
+  .figure {
+    font-weight: 650;
     letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-bg: hsl(var(--card));
+    --glass-bg-strong: hsl(var(--popover));
   }
 }
 
@@ -131,5 +204,34 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Slim scrollbars in the theme's colours. The clear border leaves space around the rounded thumb. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  min-height: 48px;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: hsl(var(--muted-foreground) / 0.4) content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: hsl(var(--muted-foreground) / 0.65);
+}
+::-webkit-scrollbar-thumb:active {
+  background-color: hsl(var(--primary));
+}
+/* Firefox. Kept apart because Chrome ignores the rules above when these are set. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.5) transparent;
   }
 }

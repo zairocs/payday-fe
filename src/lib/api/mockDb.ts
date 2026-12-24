@@ -72,10 +72,74 @@ function enrichUser(u: User): User {
   };
 }
 
+const DEMO_ADMIN_ID = '018f0000-0000-7000-9000-000000000002';
+
+function suggestedBuckets(userId: string): Bucket[] {
+  return SUGGESTED_BUCKET_TEMPLATE.map((tpl, idx) => ({
+    ...baseFields(userId),
+    userId,
+    name: tpl.name,
+    percentage: tpl.percentage,
+    type: tpl.type,
+    color: tpl.color,
+    sortOrder: idx,
+    isDefaultSinking: tpl.isDefaultSinking,
+  }));
+}
+
+function sampleMonth(userId: string): BudgetMonth {
+  return {
+    ...baseFields(userId),
+    userId,
+    label: 'December Payday',
+    startedAt: '2026-12-01T00:00:00.000Z',
+    endedAt: null,
+    incomeMinor: 500000, // 5,000.00 sample income
+    currency: 'PKR',
+    isActive: true,
+  };
+}
+
+function sampleAllocations(month: BudgetMonth, buckets: Bucket[]): BucketAllocation[] {
+  const computed = computeAllocationsForIncome(month.incomeMinor, buckets);
+  return buckets.map((b) => ({
+    ...baseFields(month.userId),
+    userId: month.userId,
+    budgetMonthId: month.id,
+    bucketId: b.id,
+    bucketName: b.name,
+    bucketType: b.type,
+    percentage: b.percentage,
+    allocatedMinor: computed.find((c) => c.bucketId === b.id)?.allocatedMinor ?? 0,
+    currency: month.currency,
+    transferred: b.type === BucketType.LOCKED,
+    transferredAt: b.type === BucketType.LOCKED ? '2026-12-02T09:00:00.000Z' : null,
+  }));
+}
+
+/**
+ * Gives the demo admin the same starting buckets as the demo user. Also runs on databases saved
+ * before the admin had any. Returns whether anything was added.
+ */
+function addDemoAdminBuckets(db: MockDatabase): boolean {
+  const isAdmin = (row: { userId: string }) => row.userId === DEMO_ADMIN_ID;
+  if (!db.users.some((u) => u.id === DEMO_ADMIN_ID) || db.buckets.some(isAdmin)) return false;
+
+  const buckets = suggestedBuckets(DEMO_ADMIN_ID);
+  let month = db.budgetMonths.find((m) => isAdmin(m) && m.isActive && m.deletedAt === null);
+  if (!month) {
+    month = sampleMonth(DEMO_ADMIN_ID);
+    db.budgetMonths.push(month);
+  }
+  db.buckets.push(...buckets);
+  db.allocations.push(...sampleAllocations(month, buckets));
+  return true;
+}
+
 export function createSeedDatabase(): MockDatabase {
   const now = nowIso();
   const userId = '018f0000-0000-7000-9000-000000000001';
-  const adminId = '018f0000-0000-7000-9000-000000000002';
+  const adminId = DEMO_ADMIN_ID;
 
   const demoUser: User = enrichUser({
     id: userId,
@@ -125,46 +189,9 @@ export function createSeedDatabase(): MockDatabase {
     deletedReason: null,
   });
 
-  const buckets: Bucket[] = SUGGESTED_BUCKET_TEMPLATE.map((tpl, idx) => ({
-    ...baseFields(userId),
-    userId,
-    name: tpl.name,
-    percentage: tpl.percentage,
-    type: tpl.type,
-    color: tpl.color,
-    sortOrder: idx,
-    isDefaultSinking: tpl.isDefaultSinking,
-  }));
-
-  const incomeMinor = 500000; // $5,000.00 sample income
-  const budgetMonth: BudgetMonth = {
-    ...baseFields(userId),
-    userId,
-    label: 'December Payday',
-    startedAt: '2026-12-01T00:00:00.000Z',
-    endedAt: null,
-    incomeMinor,
-    currency: 'PKR',
-    isActive: true,
-  };
-
-  const computed = computeAllocationsForIncome(incomeMinor, buckets);
-  const allocations: BucketAllocation[] = buckets.map((b) => {
-    const match = computed.find((c) => c.bucketId === b.id);
-    return {
-      ...baseFields(userId),
-      userId,
-      budgetMonthId: budgetMonth.id,
-      bucketId: b.id,
-      bucketName: b.name,
-      bucketType: b.type,
-      percentage: b.percentage,
-      allocatedMinor: match?.allocatedMinor ?? 0,
-      currency: 'PKR',
-      transferred: b.type === BucketType.LOCKED,
-      transferredAt: b.type === BucketType.LOCKED ? '2026-12-02T09:00:00.000Z' : null,
-    };
-  });
+  const buckets = suggestedBuckets(userId);
+  const budgetMonth = sampleMonth(userId);
+  const allocations = sampleAllocations(budgetMonth, buckets);
 
   const livingBucket = buckets.find((b) => b.name === 'Living') ?? buckets[0]!;
   const funBucket = buckets.find((b) => b.name === 'Fun') ?? buckets[0]!;
@@ -247,7 +274,6 @@ export function createSeedDatabase(): MockDatabase {
       name: 'Noise-canceling headphones (sample)',
       priceMinor: 24900,
       currency: 'PKR',
-      expectedUses: 200,
       bucketId: funBucket.id,
       status: WaitItemStatus.WAITING,
       waitUntil: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
@@ -259,7 +285,6 @@ export function createSeedDatabase(): MockDatabase {
       name: 'Mechanical keyboard (sample)',
       priceMinor: 12000,
       currency: 'PKR',
-      expectedUses: 150,
       bucketId: funBucket.id,
       status: WaitItemStatus.DROPPED,
       waitUntil: '2026-12-08T00:00:00.000Z',
@@ -312,7 +337,7 @@ export function createSeedDatabase(): MockDatabase {
     },
   ];
 
-  return {
+  const db: MockDatabase = {
     users: [demoUser, demoAdmin],
     buckets,
     budgetMonths: [budgetMonth],
@@ -341,6 +366,8 @@ export function createSeedDatabase(): MockDatabase {
     supportGrants: [],
     idempotencyKeys: {},
   };
+  addDemoAdminBuckets(db);
+  return db;
 }
 
 export function loadMockDb(): MockDatabase {
@@ -351,7 +378,9 @@ export function loadMockDb(): MockDatabase {
       saveMockDb(seeded);
       return seeded;
     }
-    return JSON.parse(raw) as MockDatabase;
+    const db = JSON.parse(raw) as MockDatabase;
+    if (addDemoAdminBuckets(db)) saveMockDb(db);
+    return db;
   } catch {
     return createSeedDatabase();
   }

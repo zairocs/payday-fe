@@ -40,11 +40,10 @@ This document defines the REST API contract (`/api/v1`) and database schema that
 | GET/POST/PATCH/DELETE | `/sinking-funds` | `self:budget_manage` | Target, saved, dueMonth |
 | GET/POST | `/loans` | `self:budget_manage` | `LENT` / `BORROWED` |
 | POST | `/loans/:id/repayments` | `self:budget_manage` | `Idempotency-Key`; partial payments allowed |
-| GET | `/admin/overview` | `admin:access` | Counts & time-series charts only |
 | GET | `/admin/users` | `users:read` | Search, sort, status/role filters, pagination |
-| GET | `/admin/users/:id` | `users:read` | Profile, sessions, activity log, counts only |
+| GET | `/admin/users/:id` | `users:read` | Profile, sessions, activity log, counts, salary and per-bucket totals. No individual expenses |
 | POST | `/admin/users` | `users:create` | Invite / temporary password flow |
-| PATCH | `/admin/users/:id` | `users:update` | Role change requires `users:role_change` + password confirm |
+| PATCH | `/admin/users/:id` | `users:update` | Name and email; logged as `USER_UPDATED`. Role change requires `users:role_change` + password confirm |
 | POST | `/admin/users/:id/block` | `users:block` | Reason required; revokes sessions |
 | POST | `/admin/users/:id/unblock` | `users:block` | Reason required |
 | DELETE | `/admin/users/:id` | `users:delete` | Soft delete, 30-day grace period |
@@ -77,7 +76,7 @@ Core tables:
 - `bucket_allocations` (`id`, `user_id`, `budget_month_id` FK, `bucket_id` FK, `allocated_minor`, `currency`, `transferred`, `transferred_at`)
 - `expenses` (`id`, `user_id` FK, `budget_month_id` FK, `bucket_id` FK, `amount_minor`, `currency`, `note`, `occurred_at`, `is_credit`, `related_loan_id`, `related_recurring_id`, `related_wait_item_id`)
 - `recurring_expenses` (`id`, `user_id` FK, `name`, `amount_minor`, `currency`, `day_of_month`, `bucket_id` FK, `last_logged_month_key`, `is_active`)
-- `wait_items` (`id`, `user_id` FK, `name`, `price_minor`, `currency`, `expected_uses`, `bucket_id` FK, `status`, `wait_until`, `resolved_at`)
+- `wait_items` (`id`, `user_id` FK, `name`, `price_minor`, `currency`, `bucket_id` FK, `status`, `wait_until`, `resolved_at`)
 - `sinking_funds` (`id`, `user_id` FK, `name`, `target_minor`, `saved_minor`, `currency`, `due_month`, `bucket_id` FK)
 - `loans` (`id`, `user_id` FK, `direction`, `person`, `principal_minor`, `repaid_minor`, `currency`, `bucket_id` FK, `note`, `status`, `settled_at`)
 - `loan_repayments` (`id`, `user_id` FK, `loan_id` FK, `budget_month_id` FK, `bucket_id` FK, `amount_minor`, `currency`, `note`, `repaid_at`)

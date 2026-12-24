@@ -3,6 +3,8 @@ import { ThemeMode } from '@/domain';
 
 export interface ThemeContextValue {
   theme: ThemeMode;
+  /** Whether dark is showing now, including when following the device. */
+  isDark: boolean;
   setTheme: (theme: ThemeMode) => void;
 }
 

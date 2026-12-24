@@ -1,9 +1,8 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Toaster } from 'sonner';
 import { PermissionKey, can } from '@/domain';
 import { ThemeProvider } from '@/components/ThemeProvider';
-import { useTheme } from '@/components/useTheme';
+import { Toaster } from '@/components/ui/Toaster';
 import { AppLayout } from '@/components/AppLayout';
 import { useAuthStore } from '@/store/authStore';
 import { LoginPage } from '@/features/auth/LoginPage';
@@ -20,7 +19,6 @@ import { LoansPage } from '@/features/loans/LoansPage';
 import { ReportsPage } from '@/features/reports/ReportsPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import { PrivacyPolicyPage } from '@/features/privacy/PrivacyPolicyPage';
-import { AdminOverviewPage } from '@/features/admin/AdminOverviewPage';
 import { AdminUsersPage } from '@/features/admin/AdminUsersPage';
 import { AdminUserDetailPage } from '@/features/admin/AdminUserDetailPage';
 import { AdminAuditLogPage } from '@/features/admin/AdminAuditLogPage';
@@ -54,17 +52,6 @@ function RequirePermission({
     return <Navigate to="/" replace />;
   }
   return <>{children}</>;
-}
-
-function ThemedToaster() {
-  const { theme } = useTheme();
-  return (
-    <Toaster
-      richColors
-      position="bottom-right"
-      theme={theme === 'dark' ? 'dark' : 'light'}
-    />
-  );
 }
 
 export function App() {
@@ -101,14 +88,7 @@ export function App() {
               <Route path="reports" element={<ReportsPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="privacy" element={<PrivacyPolicyPage />} />
-              <Route
-                path="admin"
-                element={
-                  <RequirePermission permission={PermissionKey.ADMIN_ACCESS}>
-                    <AdminOverviewPage />
-                  </RequirePermission>
-                }
-              />
+              <Route path="admin" element={<Navigate to="/admin/users" replace />} />
               <Route
                 path="admin/users"
                 element={
@@ -137,7 +117,7 @@ export function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
-        <ThemedToaster />
+        <Toaster />
       </ThemeProvider>
     </QueryClientProvider>
   );

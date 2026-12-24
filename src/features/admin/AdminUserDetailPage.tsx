@@ -1,156 +1,196 @@
-import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
-import { ShieldAlert } from 'lucide-react';
+import { useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Lock } from 'lucide-react';
+import { formatMoney } from '@/domain';
+import { amountOnly } from '@/lib/amount';
 import { apiClient } from '@/lib/api/client';
+import { formatDate } from '@/lib/date';
+import { roundPercent } from '@/lib/split';
+import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/authStore';
+import { Avatar } from '@/components/ui/Avatar';
+import { PlainTable, type Column } from '@/components/ui/DataTable';
+import { Money } from '@/components/ui/Money';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
+import { Panel } from '@/components/ui/Panel';
+import { StatStrip } from '@/components/ui/StatStrip';
+import { EmptyState, ErrorState } from '@/components/ui/States';
+import { AuditTable } from '@/features/admin/components/AuditTable';
+import { BackLink } from '@/features/admin/components/BackLink';
+import { UserActions } from '@/features/admin/components/UserActions';
+import { UserStatusText } from '@/features/admin/components/UserStatusText';
+import { ROLE_LABELS, TIMESTAMP } from '@/features/admin/labels';
+import { PaydaySplit } from '@/features/dashboard/components/PaydaySplit';
+import type { BucketSummary } from '@/features/dashboard/summary';
+
+const total = (buckets: BucketSummary[], key: 'allocatedMinor' | 'spentMinor' | 'remainingMinor') =>
+  buckets.reduce((sum, b) => sum + b[key], 0);
 
 export function AdminUserDetailPage() {
   const { userId } = useParams<{ userId: string }>();
   const actor = useAuthStore((s) => s.user);
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-
-  const [supportReason, setSupportReason] = useState('');
-  const [supportActiveUntil, setSupportActiveUntil] = useState<string | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState('');
-
-  const { data } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ['adminUserDetail', userId],
     queryFn: () => apiClient.getAdminUserDetail(userId!),
     enabled: Boolean(userId),
+    // Their budget can change at any time, so check again on every visit.
+    staleTime: 0,
   });
 
-  const supportMutation = useMutation({
-    mutationFn: () => apiClient.startSupportAccess(actor!, userId!, supportReason),
-    onSuccess: (grant) => {
-      setSupportActiveUntil(grant.expiresAt);
-      setSupportReason('');
-      toast.success('Support access started (read-only, 30 min)');
-    },
-  });
+  if (isError) return <ErrorState title="This user didn’t load" onRetry={() => refetch()} />;
+  if (!data) return <PageSkeleton label="Loading user" />;
 
-  const deleteMutation = useMutation({
-    mutationFn: () => apiClient.softDeleteUser(actor!, userId!, 'Soft deleted by admin'),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
-      toast.success('User soft-deleted (30-day grace period)');
-      navigate('/admin/users');
-    },
-    onError: (err: Error) => toast.error(err.message),
-  });
+  const { user, month, buckets, counts, activity } = data;
+  const locale = actor?.locale ?? 'en-US';
+  const currency = month?.currency ?? user.currency;
+  const spend = buckets.filter((b) => !b.locked);
+  const locked = buckets.filter((b) => b.locked);
+  const digits = (minor: number) => (month ? amountOnly(minor, currency, locale) : '–');
+  const amount = (minor: number) => (
+    <Money amountMinor={minor} currency={currency} locale={locale} />
+  );
 
-  if (!data) {
-    return <div className="text-sm text-muted-foreground">Loading user...</div>;
-  }
+  const details: Array<[string, React.ReactNode]> = [
+    ['Status', <UserStatusText key="status" status={user.status} />],
+    ['Role', user.roleKey && ROLE_LABELS[user.roleKey]],
+    ['Joined', formatDate(user.createdAt, locale)],
+    [
+      'Last sign-in',
+      user.lastLoginAt ? `${formatDate(user.lastLoginAt, locale, TIMESTAMP)} UTC` : 'Never',
+    ],
+    ['Expenses', counts.expenses],
+    ['Loans', counts.loans],
+    ['Sinking funds', counts.sinkingFunds],
+  ];
 
-  const { user, counts, activity } = data;
+  const left = (b: BucketSummary) => (
+    <span className={cn('font-semibold', b.remainingMinor < 0 && 'text-destructive')}>
+      {digits(b.remainingMinor)}
+    </span>
+  );
+  const type = (b: BucketSummary) =>
+    b.locked ? (
+      <span className="inline-flex items-center gap-1.5 align-bottom">
+        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+        Locked
+      </span>
+    ) : (
+      'To spend'
+    );
+  const columns: Column<BucketSummary>[] = [
+    { header: 'Bucket', cell: (b) => <span className="font-medium">{b.name}</span> },
+    { header: 'Type', className: 'text-muted-foreground', cell: type },
+    { header: 'Share', numeric: true, cell: (b) => `${roundPercent(b.percentage)}%` },
+    { header: 'Budget', numeric: true, cell: (b) => digits(b.allocatedMinor) },
+    { header: 'Spent', numeric: true, cell: (b) => digits(b.spentMinor) },
+    { header: 'Left', numeric: true, cell: left },
+  ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">{user.name}</h1>
-          <p className="text-sm text-muted-foreground">
-            {user.email} · {user.roleKey} · {user.status}
-          </p>
-        </div>
-        <Link to="/admin/users" className="rounded-lg border px-3 py-1.5 text-sm hover:bg-accent">
-          ← Back to Users
-        </Link>
-      </div>
-
-      {supportActiveUntil && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 flex items-center gap-3 text-sm">
-          <ShieldAlert className="h-5 w-5 text-amber-600" />
-          <div>
-            <strong>Support access active (read-only).</strong> Expires at{' '}
-            {supportActiveUntil.slice(11, 19)} UTC. Action recorded in audit log.
+    <div className="space-y-4 md:space-y-5">
+      <BackLink to="/admin/users">All users</BackLink>
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-4 md:p-5">
+        <div className="flex min-w-0 items-center gap-4">
+          <Avatar name={user.name} size="lg" />
+          <div className="min-w-0">
+            <h1 className="break-words text-xl font-semibold tracking-tight">{user.name}</h1>
+            <p className="break-all text-sm text-muted-foreground">{user.email}</p>
           </div>
         </div>
+        <UserActions user={user} hideView />
+      </div>
+
+      {month && (
+        <StatStrip
+          label="This month"
+          stats={[
+            { label: 'Salary', value: amount(month.incomeMinor) },
+            { label: 'Set aside', value: amount(total(locked, 'allocatedMinor')) },
+            { label: 'Spent', value: amount(total(buckets, 'spentMinor')) },
+            { label: 'Safe to spend', value: amount(total(spend, 'remainingMinor')) },
+          ]}
+        />
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {[
-          ['Buckets', counts.buckets],
-          ['Expenses', counts.expenses],
-          ['Loans', counts.loans],
-          ['Sinking Funds', counts.sinkingFunds],
-        ].map(([label, value]) => (
-          <div key={String(label)} className="rounded-xl border bg-card p-4">
-            <div className="text-xs text-muted-foreground">{label}</div>
-            <div className="text-2xl font-bold">{value}</div>
-          </div>
-        ))}
-      </div>
-
-      <section className="rounded-xl border bg-card p-5 space-y-3">
-        <h2 className="font-semibold">Support access (read-only)</h2>
-        <p className="text-xs text-muted-foreground">
-          Financial amounts are hidden by default. Enter a written reason to start a logged 30-minute
-          read-only session.
-        </p>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            value={supportReason}
-            onChange={(e) => setSupportReason(e.target.value)}
-            placeholder="Ticket #1234: user asked for help checking bucket total"
-            className="flex-1 rounded-lg border bg-background px-3 py-2 text-sm"
-          />
-          <button
-            type="button"
-            disabled={supportReason.trim().length < 5}
-            onClick={() => supportMutation.mutate()}
-            className="rounded-lg bg-amber-600 text-white px-4 py-2 text-sm font-medium disabled:opacity-40"
+      <div className="grid items-start gap-4 md:gap-5 xl:grid-cols-12">
+        <div className="min-w-0 space-y-4 md:space-y-5 xl:col-span-8">
+          <Panel
+            title="How their salary is split"
+            description={
+              month
+                ? `${formatMoney(month.incomeMinor, currency, locale)} received, ${month.label}`
+                : undefined
+            }
           >
-            Start support access
-          </button>
+            {month ? (
+              <div className="px-4 pb-5 pt-2 md:px-5">
+                <PaydaySplit spend={spend} locked={locked} currency={currency} locale={locale} />
+              </div>
+            ) : (
+              <EmptyState
+                title="No salary yet"
+                description="Amounts will show here once they record a salary."
+              />
+            )}
+          </Panel>
+          <Panel title="Buckets" description={month ? `Amounts in ${currency}` : undefined}>
+            {buckets.length === 0 ? (
+              <EmptyState title="No buckets yet" description="They haven’t set up their budget." />
+            ) : (
+              <PlainTable
+                label="Buckets"
+                columns={columns}
+                rows={buckets}
+                rowKey={(b) => b.id}
+                card={(b) => (
+                  <div className="text-sm">
+                    <div className="flex items-baseline justify-between gap-4 text-base">
+                      <p className="min-w-0 break-words font-medium">{b.name}</p>
+                      <p className="money shrink-0">
+                        {left(b)} {month && <span className="text-muted-foreground">left</span>}
+                      </p>
+                    </div>
+                    <div className="mt-1 flex justify-between gap-4 text-muted-foreground">
+                      <span>
+                        {type(b)}, {roundPercent(b.percentage)}%
+                      </span>
+                      {month && (
+                        <span className="money">
+                          {digits(b.spentMinor)} of {digits(b.allocatedMinor)} spent
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              />
+            )}
+          </Panel>
         </div>
-      </section>
-
-      {actor?.id !== user.id && !user.deletedAt && (
-        <section className="rounded-xl border border-destructive/30 bg-card p-5 space-y-3">
-          <h2 className="font-semibold text-destructive">Soft delete user</h2>
-          <p className="text-xs text-muted-foreground">
-            Type <strong>{user.email}</strong> to confirm soft deletion (30-day grace period).
-          </p>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              value={deleteConfirm}
-              onChange={(e) => setDeleteConfirm(e.target.value)}
-              placeholder={user.email}
-              className="flex-1 rounded-lg border bg-background px-3 py-2 text-sm"
-            />
-            <button
-              type="button"
-              disabled={deleteConfirm !== user.email}
-              onClick={() => deleteMutation.mutate()}
-              className="rounded-lg bg-destructive text-destructive-foreground px-4 py-2 text-sm font-medium disabled:opacity-40"
-            >
-              Soft delete
-            </button>
-          </div>
-        </section>
-      )}
-
-      <section className="rounded-xl border bg-card p-5 space-y-3">
-        <h2 className="font-semibold">Recent activity</h2>
-        {activity.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No activity recorded.</p>
-        ) : (
-          <ul className="space-y-2 text-sm">
-            {activity.slice(0, 20).map((a) => (
-              <li key={a.id} className="flex justify-between border-b pb-2 last:border-0">
-                <span>
-                  <strong>{a.action}</strong> {a.reason ? `— ${a.reason}` : ''}
-                </span>
-                <span className="text-xs text-muted-foreground">{a.createdAt.slice(0, 19)}</span>
-              </li>
+        <Panel title="Account" className="xl:col-span-4">
+          <dl className="divide-y border-t text-sm">
+            {details.map(([label, value]) => (
+              <div
+                key={label}
+                className="flex min-h-12 items-center justify-between gap-4 px-4 py-2 md:px-5"
+              >
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="text-right font-medium">{value}</dd>
+              </div>
             ))}
-          </ul>
+          </dl>
+        </Panel>
+      </div>
+
+      <Panel title="Activity">
+        {activity.length === 0 ? (
+          <EmptyState
+            title="No activity yet"
+            description="Actions by or on this account will show here."
+          />
+        ) : (
+          <AuditTable logs={activity} locale={locale} />
         )}
-      </section>
+      </Panel>
     </div>
   );
 }

@@ -10,11 +10,11 @@ import {
   UserStatus,
   WaitItemStatus,
   allocateByPercentage,
-  calculateCostPerUseMinor,
   calculateLoanTotalsMinor,
   calculateSafeToSpendMinor,
   calculateSavedByWaitingMinor,
   calculateSinkingFundMonthlyNeedMinor,
+  getSinkingFundDueThisMonthMinor,
   can,
   checkAdminActionSafeguards,
   computeWaitUntil,
@@ -163,7 +163,6 @@ describe('recurring, wait queue, sinking funds, and loans', () => {
     expect(isWaitPeriodComplete(waitUntil.toISOString(), new Date('2026-12-08T00:00:00Z'))).toBe(
       true,
     );
-    expect(calculateCostPerUseMinor(12000, 10)).toBe(1200);
     expect(
       calculateSavedByWaitingMinor([
         { priceMinor: 12000, status: WaitItemStatus.DROPPED, deletedAt: null },
@@ -181,6 +180,26 @@ describe('recurring, wait queue, sinking funds, and loans', () => {
         now,
       ),
     ).toBe(20000);
+  });
+
+  it('keeps the monthly amount the same after this month is added', () => {
+    const december = new Date('2026-12-20T00:00:00Z');
+    const january = new Date('2027-01-20T00:00:00Z');
+    const fund = { targetMinor: 480_000, savedMinor: 240_000, dueMonth: '2027-06' };
+    expect(calculateSinkingFundMonthlyNeedMinor(fund, december)).toBe(40_000);
+    expect(getSinkingFundDueThisMonthMinor(fund, december)).toBe(40_000);
+
+    const added = {
+      ...fund,
+      savedMinor: 280_000,
+      contributedMonthKey: '2026-12',
+      contributedMinor: 40_000,
+    };
+    expect(calculateSinkingFundMonthlyNeedMinor(added, december)).toBe(40_000);
+    expect(getSinkingFundDueThisMonthMinor(added, december)).toBe(0);
+    // Next month the same amount is due again.
+    expect(calculateSinkingFundMonthlyNeedMinor(added, january)).toBe(40_000);
+    expect(getSinkingFundDueThisMonthMinor(added, january)).toBe(40_000);
   });
 
   it('computes owedToYou and youOwe for open loans only', () => {

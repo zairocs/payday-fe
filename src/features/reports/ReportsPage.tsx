@@ -1,143 +1,205 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell,
-  AreaChart,
-  Area,
-  CartesianGrid,
-  Legend,
-} from 'recharts';
+import { formatMoney } from '@/domain';
 import { apiClient } from '@/lib/api/client';
+import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/authStore';
-
-const COLORS = ['#0ea5e9', '#10b981', '#6366f1', '#f59e0b', '#ec4899', '#8b5cf6', '#f97316'];
+import { DailyChart } from '@/components/charts/DailyChart';
+import { PlainTable, type Column } from '@/components/ui/DataTable';
+import { SelectField } from '@/components/ui/Field';
+import { Meter } from '@/components/ui/Meter';
+import { Money } from '@/components/ui/Money';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { PageSkeleton } from '@/components/ui/PageSkeleton';
+import { Panel } from '@/components/ui/Panel';
+import { StatStrip } from '@/components/ui/StatStrip';
+import { EmptyState, ErrorState } from '@/components/ui/States';
+import { dailySpending, summariseBuckets, type BucketSummary } from '@/features/dashboard/summary';
 
 export function ReportsPage() {
   const user = useAuthStore((s) => s.user);
-  const { data } = useQuery({
+  const [monthId, setMonthId] = useState('');
+  const { data, isError, refetch } = useQuery({
     queryKey: ['reports', user?.id],
     queryFn: () => apiClient.getReportsData(user!.id),
     enabled: Boolean(user),
   });
 
-  const allocations = data?.allocations ?? [];
-  const expenses = data?.expenses ?? [];
+  if (isError) return <ErrorState title="Your reports didn’t load" onRetry={() => refetch()} />;
+  if (!data) return <PageSkeleton label="Loading reports" />;
 
-  const plannedVsSpent = allocations.map((a) => {
-    const spent = expenses
-      .filter((e) => e.budgetMonthId === a.budgetMonthId && e.bucketId === a.bucketId)
-      .reduce((sum, e) => sum + e.amountMinor, 0);
-    return {
-      name: a.bucketName,
-      planned: Number((a.allocatedMinor / 100).toFixed(2)),
-      spent: Number((Math.max(0, spent) / 100).toFixed(2)),
-    };
-  });
+  const months = [...data.budgetMonths].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const month = months.find((m) => m.id === monthId) ?? months.find((m) => m.isActive) ?? months[0];
 
-  const shareData = plannedVsSpent.filter((d) => d.spent > 0);
-
-  const dailyMap = new Map<string, number>();
-  for (const e of expenses) {
-    if (e.amountMinor > 0) {
-      const day = e.occurredAt.slice(0, 10);
-      dailyMap.set(day, (dailyMap.get(day) ?? 0) + e.amountMinor / 100);
-    }
+  if (!month) {
+    return (
+      <div className="space-y-4 md:space-y-5">
+        <PageHeader title="Reports" description="Where your money went." />
+        <Panel>
+          <EmptyState
+            title="No reports yet"
+            description="Record a salary on the dashboard. Your spending for that month will show here."
+          />
+        </Panel>
+      </div>
+    );
   }
-  const dailyTrend = Array.from(dailyMap.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, amount]) => ({ date, amount: Number(amount.toFixed(2)) }));
+
+  const locale = user?.locale ?? 'en-US';
+  const { currency } = month;
+  const money = (minor: number) => formatMoney(minor, currency, locale);
+  const expenses = data.expenses.filter((e) => e.budgetMonthId === month.id);
+  const buckets = summariseBuckets(
+    data.allocations.filter((a) => a.budgetMonthId === month.id),
+    expenses,
+  );
+  const spend = buckets.filter((b) => !b.locked);
+  const lockedMinor = buckets.filter((b) => b.locked).reduce((sum, b) => sum + b.allocatedMinor, 0);
+  // Spending can also come out of locked buckets, so totals and shares cover every bucket.
+  const spentFrom = buckets
+    .filter((b) => b.spentMinor > 0)
+    .sort((a, b) => b.spentMinor - a.spentMinor);
+  const spentMinor = buckets.reduce((sum, b) => sum + b.spentMinor, 0);
+  const shareTotal = spentFrom.reduce((sum, b) => sum + b.spentMinor, 0);
+  const days = dailySpending(month, expenses, month.endedAt ? new Date(month.endedAt) : undefined);
+
+  const used = (b: BucketSummary) => (b.spentMinor / Math.max(1, b.allocatedMinor)) * 100;
+  const over = (b: BucketSummary) => b.remainingMinor < 0;
+  const columns: Column<BucketSummary>[] = [
+    { header: 'Bucket', cell: (b) => <span className="font-medium">{b.name}</span> },
+    { header: 'Planned', numeric: true, cell: (b) => money(b.allocatedMinor) },
+    {
+      header: 'Spent',
+      numeric: true,
+      cell: (b) => (
+        <span className={cn('font-semibold', over(b) && 'text-destructive')}>
+          {money(b.spentMinor)}
+        </span>
+      ),
+    },
+    {
+      header: 'Share used',
+      className: 'w-[30%] pl-8',
+      cell: (b) => (
+        <div className="flex items-center gap-3">
+          <Meter percent={used(b)} label={`${b.name}: share used`} />
+          <span className={cn('money w-12 shrink-0 text-right', over(b) && 'text-destructive')}>
+            {Math.round(used(b))}%
+          </span>
+        </div>
+      ),
+    },
+  ];
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Reports</h1>
-        <p className="text-sm text-muted-foreground">
-          Visual breakdown of planned vs spent, daily trend, and bucket share.
-        </p>
-      </div>
+    <div className="space-y-4 md:space-y-5">
+      <PageHeader
+        title="Reports"
+        description={`Where your money went in ${month.label}.`}
+        action={
+          months.length > 1 && (
+            <div className="w-full sm:w-56">
+              <SelectField
+                label="Month"
+                value={month.id}
+                onChange={setMonthId}
+                options={months.map((m) => ({ value: m.id, label: m.label }))}
+              />
+            </div>
+          )
+        }
+      />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-xl border bg-card p-4 space-y-3">
-          <h2 className="font-semibold text-sm">Planned vs spent per bucket</h2>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={plannedVsSpent}>
-                <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="planned" fill="#0ea5e9" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="spent" fill="#f97316" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+      <StatStrip
+        label="Month totals"
+        stats={[
+          {
+            label: 'Salary',
+            value: <Money amountMinor={month.incomeMinor} currency={currency} locale={locale} />,
+          },
+          {
+            label: 'Set aside',
+            value: <Money amountMinor={lockedMinor} currency={currency} locale={locale} />,
+          },
+          {
+            label: 'Spent',
+            value: <Money amountMinor={spentMinor} currency={currency} locale={locale} />,
+          },
+          {
+            label: 'Left to spend',
+            value: (
+              <Money
+                amountMinor={spend.reduce((sum, b) => sum + b.remainingMinor, 0)}
+                currency={currency}
+                locale={locale}
+              />
+            ),
+          },
+        ]}
+      />
 
-        <div className="rounded-xl border bg-card p-4 space-y-3">
-          <h2 className="font-semibold text-sm">Spending share by bucket</h2>
-          <div className="h-64">
-            {shareData.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
-                No spending data yet.
-              </div>
+      <div className="grid gap-4 md:gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <Panel title="Daily spending">
+          <div className="px-4 pb-5 md:px-5">
+            {spentFrom.length === 0 ? (
+              <p className="py-14 text-center text-sm text-muted-foreground">
+                Nothing spent this month.
+              </p>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={shareData}
-                    dataKey="spent"
-                    nameKey="name"
-                    innerRadius={50}
-                    outerRadius={85}
-                    paddingAngle={2}
-                  >
-                    {shareData.map((_, i) => (
-                      <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
+              <div className="h-64">
+                <DailyChart days={days} currency={currency} locale={locale} />
+              </div>
             )}
           </div>
-        </div>
-
-        <div className="rounded-xl border bg-card p-4 space-y-3 lg:col-span-2">
-          <h2 className="font-semibold text-sm">Daily spending trend</h2>
-          <div className="h-64">
-            {dailyTrend.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
-                Log expenses to see your daily trend.
-              </div>
+        </Panel>
+        <Panel title="Where it went" description="Share of spending">
+          <div className="px-4 pb-5 md:px-5">
+            {spentFrom.length === 0 ? (
+              <p className="py-10 text-center text-sm text-muted-foreground">
+                Buckets you spend from will show here.
+              </p>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={dailyTrend}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                  <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Area
-                    type="monotone"
-                    dataKey="amount"
-                    stroke="#10b981"
-                    fill="#10b981"
-                    fillOpacity={0.2}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+              <ul className="space-y-4 text-sm">
+                {spentFrom.map((b) => {
+                  const share = (b.spentMinor / shareTotal) * 100;
+                  return (
+                    <li key={b.id}>
+                      <div className="mb-1.5 flex justify-between gap-4">
+                        <span className="min-w-0 break-words">{b.name}</span>
+                        <span className="money shrink-0 font-semibold">{Math.round(share)}%</span>
+                      </div>
+                      <Meter percent={share} label={`${b.name}: share of spending`} />
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </div>
-        </div>
+        </Panel>
       </div>
+
+      <Panel title="Planned and spent">
+        <PlainTable
+          label="Planned and spent by bucket"
+          columns={columns}
+          rows={buckets}
+          rowKey={(b) => b.id}
+          card={(b) => (
+            <>
+              <div className="flex justify-between gap-4">
+                <span className="min-w-0 break-words font-medium">{b.name}</span>
+                <span className={cn('money shrink-0', over(b) && 'text-destructive')}>
+                  {Math.round(used(b))}% used
+                </span>
+              </div>
+              <Meter className="my-2.5" percent={used(b)} label={`${b.name}: share used`} />
+              <p className="money text-sm text-muted-foreground">
+                {money(b.spentMinor)} of {money(b.allocatedMinor)}
+              </p>
+            </>
+          )}
+        />
+      </Panel>
     </div>
   );
 }
