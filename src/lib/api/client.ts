@@ -72,6 +72,9 @@ export const apiClient = {
     signIn('/auth/register', { ...input, timezone: deviceTimezone() }),
   forgotPassword: (email: string) =>
     request<{ message: string }>('POST', '/auth/forgot-password', { body: { email } }),
+  /** Swaps the emailed code for a token that can set a new password. */
+  verifyResetCode: (email: string, code: string) =>
+    request<{ token: string }>('POST', '/auth/verify-reset-code', { body: { email, code } }),
   resetPassword: (token: string, password: string) =>
     request<{ message: string }>('POST', '/auth/reset-password', { body: { token, password } }),
   async logout(): Promise<void> {

@@ -8,6 +8,7 @@ import { emailField } from '@/lib/validation';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/shared/Field';
 import { AuthLayout, AuthLink } from '@/features/auth/components/AuthLayout';
+import { ResetCodeForm } from '@/features/auth/components/ResetCodeForm';
 
 const schema = z.object({ email: emailField });
 type FormValues = z.infer<typeof schema>;
@@ -26,21 +27,22 @@ export function ForgotPasswordPage() {
       toast.success(message);
       setSent(values.email);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'The link wasn’t sent. Try again.');
+      toast.error(err instanceof Error ? err.message : 'The code wasn’t sent. Try again.');
     }
   }
 
   return (
     <AuthLayout
       title={sent ? 'Check your email' : 'Reset your password'}
-      description={sent ? undefined : 'Enter your email and we’ll send you a reset link.'}
+      description={
+        sent
+          ? `Enter the code we sent to ${sent}.`
+          : 'Enter your email and we’ll send you a 6-digit code.'
+      }
       footer={<AuthLink to="/login">Back to sign in</AuthLink>}
     >
       {sent ? (
-        <p role="status" className="break-words">
-          We sent a password reset link to {sent}. It works for 1 hour. If you don’t see it, check
-          your spam folder.
-        </p>
+        <ResetCodeForm email={sent} />
       ) : (
         <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-5">
           <TextField
@@ -50,8 +52,8 @@ export function ForgotPasswordPage() {
             error={errors.email?.message}
             {...form.register('email')}
           />
-          <Button type="submit" fullWidth loading={isSubmitting} loadingText="Sending link…">
-            Send reset link
+          <Button type="submit" fullWidth loading={isSubmitting} loadingText="Sending code…">
+            Send code
           </Button>
         </form>
       )}

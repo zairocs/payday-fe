@@ -46,11 +46,11 @@ export function ResetPasswordPage() {
     return (
       <AuthLayout
         title="This link isn’t complete"
-        description="Open the link in your email again, or ask for a new one."
+        description="Open the link in your email again, or reset your password with a code."
         footer={<AuthLink to="/login">Back to sign in</AuthLink>}
       >
         <Button asChild fullWidth>
-          <Link to="/forgot-password">Send a new link</Link>
+          <Link to="/forgot-password">Reset with a code</Link>
         </Button>
       </AuthLayout>
     );

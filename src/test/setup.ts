@@ -23,3 +23,6 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 };
+
+// jsdom has no layout, which the one-time code input asks about.
+document.elementFromPoint ??= () => null;

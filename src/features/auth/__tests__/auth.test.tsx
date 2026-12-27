@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
@@ -73,10 +73,10 @@ it('RegisterPage rejects a bad email and a short password', async () => {
   expect(register).not.toHaveBeenCalled();
 });
 
-it('ResetPasswordPage needs the token from the email', async () => {
+it('ResetPasswordPage needs a token', async () => {
   const reset = vi.spyOn(apiClient, 'resetPassword').mockResolvedValue({ message: 'Done' });
   const { unmount } = show(<ResetPasswordPage />);
-  expect(screen.getByRole('link', { name: 'Send a new link' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Reset with a code' })).toBeInTheDocument();
   unmount();
   show(<ResetPasswordPage />, '/reset-password?token=abc');
   await userEvent.type(screen.getByLabelText('New password'), 'longenough1');
@@ -95,16 +95,36 @@ it('ResetPasswordPage rejects passwords that don’t match', async () => {
   expect(reset).not.toHaveBeenCalled();
 });
 
-it('ForgotPasswordPage says when no account uses the email, and when the link was sent', async () => {
+it('ForgotPasswordPage says when no account uses the email, then takes the code', async () => {
   const [failed, done] = [vi.spyOn(toast, 'error'), vi.spyOn(toast, 'success')];
   vi.spyOn(apiClient, 'forgotPassword')
     .mockRejectedValueOnce(new Error('No account uses a@example.com'))
-    .mockResolvedValue({ message: 'Password reset link sent to a@example.com' });
-  show(<ForgotPasswordPage />);
+    .mockResolvedValue({ message: 'Code sent to a@example.com' });
+  const verify = vi
+    .spyOn(apiClient, 'verifyResetCode')
+    .mockRejectedValueOnce(new Error('That code isn’t right'))
+    .mockResolvedValue({ token: 'abc' });
+  render(
+    <MemoryRouter initialEntries={['/forgot-password']}>
+      <Routes>
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
   await userEvent.type(screen.getByLabelText('Email'), 'a@example.com');
-  await press('Send reset link');
+  await press('Send code');
   await waitFor(() => expect(failed).toHaveBeenCalledWith('No account uses a@example.com'));
-  await press('Send reset link');
+  await press('Send code');
   expect(await screen.findByText('Check your email')).toBeInTheDocument();
-  expect(done).toHaveBeenCalledWith('Password reset link sent to a@example.com');
+  expect(done).toHaveBeenCalledWith('Code sent to a@example.com');
+
+  const code = screen.getByLabelText('6-digit code');
+  await userEvent.type(code, '111111');
+  expect(await screen.findByText('That code isn’t right')).toBeInTheDocument();
+  expect(code).toHaveValue('');
+  // The last digit sends it, without pressing Continue.
+  await userEvent.type(code, '012345');
+  expect(await screen.findByText('Choose a new password')).toBeInTheDocument();
+  expect(verify).toHaveBeenLastCalledWith('a@example.com', '012345');
 });

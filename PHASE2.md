@@ -24,7 +24,8 @@ This document defines the REST API contract (`/api/v1`) and database schema of t
 | POST | `/auth/register` | Public | Creates `USER` role only |
 | POST | `/auth/refresh` | Cookie | Rotates refresh token |
 | POST | `/auth/logout` | Cookie | Revokes session & clears cookie |
-| POST | `/auth/forgot-password` | Public | Sends reset link. `404` when no account uses the email, `403` when blocked, `503` when the email didn't go out |
+| POST | `/auth/forgot-password` | Public | Emails a 6-digit code (10 minutes, 5 tries, 5 codes an hour). `404` when no account uses the email, `403` when blocked, `503` when the email didn't go out |
+| POST | `/auth/verify-reset-code` | Public | Email and code; returns a reset token that lasts 15 minutes |
 | POST | `/auth/reset-password` | Public | Consumes reset token |
 | GET | `/me` | Authenticated | Current user + resolved permissions |
 | PATCH | `/me` | Authenticated | Profile, currency, locale, timezone, threshold |
@@ -95,4 +96,4 @@ Core tables:
 - `audit_logs` (**append-only**, no `UPDATE`/`DELETE` grants) (`id`, `actor_id`, `actor_email`, `action`, `target_user_id`, `target_email`, `reason`, `ip_address`, `device`, `metadata JSONB`, `created_at`)
 - `support_access_grants` (`id`, `admin_id` FK, `target_user_id` FK, `reason`, `started_at`, `expires_at`, `ended_at`)
 - `idempotency_keys` (`user_id` FK + `key` PK, `endpoint`, `response_status`, `response_body JSONB`, `created_at`)
-- `password_reset_tokens` (`id`, `user_id` FK, `token_hash` unique, `expires_at`, `used_at`, `created_at`)
+- `password_reset_tokens` (`id`, `user_id` FK, `token_hash` unique, `code_attempts`, `expires_at`, `used_at`, `created_at`)
