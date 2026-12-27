@@ -258,7 +258,8 @@ export function RecurringPage() {
         description="Payments you’ve already made stay in your expenses."
         confirmLabel="Delete bill"
         destructive
-        onConfirm={() => deleting && deleteMutation.mutate(deleting.id)}
+        loadingText="Deleting…"
+        onConfirm={async () => deleting && deleteMutation.mutateAsync(deleting.id)}
       />
     </div>
   );

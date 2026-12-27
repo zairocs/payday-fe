@@ -1,6 +1,6 @@
+import { useState } from 'react';
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -8,7 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -16,8 +16,11 @@ interface ConfirmDialogProps {
   title: string;
   description: string;
   confirmLabel: string;
+  /** Replaces the label while waiting, such as "Deleting…". */
+  loadingText: string;
   destructive?: boolean;
-  onConfirm: () => void;
+  /** The dialog closes when this finishes. If it fails, it stays open to try again. */
+  onConfirm: () => Promise<unknown>;
 }
 
 export function ConfirmDialog({
@@ -26,24 +29,41 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  loadingText,
   destructive,
   onConfirm,
 }: ConfirmDialogProps) {
+  const [busy, setBusy] = useState(false);
+
+  async function confirm() {
+    setBusy(true);
+    try {
+      await onConfirm();
+      onClose();
+    } catch {
+      // The caller has already said what went wrong.
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <AlertDialog open={open} onOpenChange={(next) => !next && onClose()}>
+    <AlertDialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            className={destructive ? buttonVariants({ variant: 'destructive' }) : undefined}
-            onClick={onConfirm}
+          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+          <Button
+            variant={destructive ? 'destructive' : undefined}
+            loading={busy}
+            loadingText={loadingText}
+            onClick={confirm}
           >
             {confirmLabel}
-          </AlertDialogAction>
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

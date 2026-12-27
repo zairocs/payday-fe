@@ -117,7 +117,8 @@ export function UserActions({ user, hideView }: UserActionsProps) {
         description="They won’t be able to sign in until you unblock them. Their data is kept."
         confirmLabel="Block user"
         destructive
-        onConfirm={() => mutation.mutate('block')}
+        loadingText="Blocking…"
+        onConfirm={() => mutation.mutateAsync('block')}
       />
       <ConfirmDialog
         open={dialog === 'delete'}
@@ -126,7 +127,8 @@ export function UserActions({ user, hideView }: UserActionsProps) {
         description="They won’t be able to sign in any more. You can restore the account for 30 days."
         confirmLabel="Delete user"
         destructive
-        onConfirm={() => mutation.mutate('delete')}
+        loadingText="Deleting…"
+        onConfirm={() => mutation.mutateAsync('delete')}
       />
     </>
   );

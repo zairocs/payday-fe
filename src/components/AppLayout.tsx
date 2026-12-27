@@ -97,6 +97,7 @@ export function AppLayout() {
       navigate('/login');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'You weren’t signed out. Try again.');
+      throw err;
     }
   }
 
@@ -223,6 +224,7 @@ export function AppLayout() {
         title="Sign out?"
         description="Your data stays saved in your account."
         confirmLabel="Sign out"
+        loadingText="Signing out…"
         onConfirm={handleLogout}
       />
     </div>

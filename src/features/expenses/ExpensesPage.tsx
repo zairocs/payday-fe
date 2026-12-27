@@ -228,7 +228,8 @@ export function ExpensesPage() {
         description={deleting ? deleteEffect(deleting) : ''}
         confirmLabel="Delete expense"
         destructive
-        onConfirm={() => deleting && deleteMutation.mutate(deleting.id)}
+        loadingText="Deleting…"
+        onConfirm={async () => deleting && deleteMutation.mutateAsync(deleting.id)}
       />
     </div>
   );

@@ -290,7 +290,8 @@ export function SinkingFundsPage() {
         description="Its saved amount will no longer be tracked. Amounts you’ve added stay in your expenses. This can’t be undone."
         confirmLabel="Delete sinking fund"
         destructive
-        onConfirm={() => deleting && deleteMutation.mutate(deleting.id)}
+        loadingText="Deleting…"
+        onConfirm={async () => deleting && deleteMutation.mutateAsync(deleting.id)}
       />
     </div>
   );

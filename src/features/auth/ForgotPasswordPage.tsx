@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { toast } from 'sonner';
 import { z } from 'zod';
 import { apiClient } from '@/lib/api/client';
 import { emailField } from '@/lib/validation';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/shared/Field';
-import { AuthLayout, AuthLink, FormError } from '@/features/auth/components/AuthLayout';
+import { AuthLayout, AuthLink } from '@/features/auth/components/AuthLayout';
 
 const schema = z.object({ email: emailField });
 type FormValues = z.infer<typeof schema>;
@@ -21,11 +22,11 @@ export function ForgotPasswordPage() {
 
   async function onSubmit(values: FormValues) {
     try {
-      setSent((await apiClient.forgotPassword(values.email)).message);
+      const { message } = await apiClient.forgotPassword(values.email);
+      toast.success(message);
+      setSent(values.email);
     } catch (err) {
-      form.setError('root', {
-        message: err instanceof Error ? err.message : 'The link wasn’t sent. Try again.',
-      });
+      toast.error(err instanceof Error ? err.message : 'The link wasn’t sent. Try again.');
     }
   }
 
@@ -37,11 +38,11 @@ export function ForgotPasswordPage() {
     >
       {sent ? (
         <p role="status" className="break-words">
-          {sent} The link works for 1 hour.
+          We sent a password reset link to {sent}. It works for 1 hour. If you don’t see it, check
+          your spam folder.
         </p>
       ) : (
         <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-5">
-          <FormError>{errors.root?.message}</FormError>
           <TextField
             label="Email"
             type="email"

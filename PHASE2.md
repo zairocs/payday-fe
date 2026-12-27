@@ -24,7 +24,7 @@ This document defines the REST API contract (`/api/v1`) and database schema of t
 | POST | `/auth/register` | Public | Creates `USER` role only |
 | POST | `/auth/refresh` | Cookie | Rotates refresh token |
 | POST | `/auth/logout` | Cookie | Revokes session & clears cookie |
-| POST | `/auth/forgot-password` | Public | Sends reset link |
+| POST | `/auth/forgot-password` | Public | Sends reset link. `404` when no account uses the email, `403` when blocked, `503` when the email didn't go out |
 | POST | `/auth/reset-password` | Public | Consumes reset token |
 | GET | `/me` | Authenticated | Current user + resolved permissions |
 | PATCH | `/me` | Authenticated | Profile, currency, locale, timezone, threshold |

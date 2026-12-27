@@ -51,6 +51,7 @@ export function OnboardingPage() {
   const setUser = useAuthStore((s) => s.setUser);
   const logout = useAuthStore((s) => s.logout);
   const [step, setStep] = useState(0);
+  const [signingOut, setSigningOut] = useState(false);
   const keyFor = useIdempotencyKey();
   const fundSaved = useRef(false);
 
@@ -120,11 +121,13 @@ export function OnboardingPage() {
   }
 
   async function signOut() {
+    setSigningOut(true);
     try {
       await apiClient.logout();
       logout();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'You weren’t signed out. Try again.');
+      setSigningOut(false);
     }
   }
 
@@ -138,7 +141,13 @@ export function OnboardingPage() {
     <div className="min-h-screen">
       <header className="flex h-16 items-center justify-between px-4 md:px-6">
         <Logo />
-        <Button variant="ghost" size="sm" onClick={signOut}>
+        <Button
+          variant="ghost"
+          size="sm"
+          loading={signingOut}
+          loadingText="Signing out…"
+          onClick={signOut}
+        >
           Sign out
         </Button>
       </header>

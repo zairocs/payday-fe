@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { apiClient } from '@/lib/api/client';
 import { useAuthStore } from '@/store/authStore';
 import { user } from '@/test/fixtures';
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RegisterPage } from '@/features/auth/RegisterPage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
@@ -91,4 +93,18 @@ it('ResetPasswordPage rejects passwords that don’t match', async () => {
   await press('Update password');
   expect(await screen.findByText('The passwords don’t match.')).toBeInTheDocument();
   expect(reset).not.toHaveBeenCalled();
+});
+
+it('ForgotPasswordPage says when no account uses the email, and when the link was sent', async () => {
+  const [failed, done] = [vi.spyOn(toast, 'error'), vi.spyOn(toast, 'success')];
+  vi.spyOn(apiClient, 'forgotPassword')
+    .mockRejectedValueOnce(new Error('No account uses a@example.com'))
+    .mockResolvedValue({ message: 'Password reset link sent to a@example.com' });
+  show(<ForgotPasswordPage />);
+  await userEvent.type(screen.getByLabelText('Email'), 'a@example.com');
+  await press('Send reset link');
+  await waitFor(() => expect(failed).toHaveBeenCalledWith('No account uses a@example.com'));
+  await press('Send reset link');
+  expect(await screen.findByText('Check your email')).toBeInTheDocument();
+  expect(done).toHaveBeenCalledWith('Password reset link sent to a@example.com');
 });
