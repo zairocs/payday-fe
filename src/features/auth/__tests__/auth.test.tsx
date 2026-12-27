@@ -4,11 +4,13 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { apiClient } from '@/lib/api/client';
 import { useAuthStore } from '@/store/authStore';
+import { user } from '@/test/fixtures';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RegisterPage } from '@/features/auth/RegisterPage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 
-const show = (page: React.ReactNode) => render(<MemoryRouter>{page}</MemoryRouter>);
+const show = (page: React.ReactNode, path = '/') =>
+  render(<MemoryRouter initialEntries={[path]}>{page}</MemoryRouter>);
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
 
 beforeEach(() => {
@@ -18,30 +20,33 @@ beforeEach(() => {
 });
 
 describe('LoginPage', () => {
-  it('signs in with the chosen demo account', async () => {
+  it('starts empty, and signs in', async () => {
+    const login = vi.spyOn(apiClient, 'login').mockResolvedValue({ accessToken: 't', user });
     show(<LoginPage />);
-    await press('Demo admin');
+    expect(screen.getByLabelText('Email')).toHaveValue('');
+    await userEvent.type(screen.getByLabelText('Email'), user.email);
+    await userEvent.type(screen.getByLabelText('Password'), 'secret');
     await press('Sign in');
-    await waitFor(() => expect(useAuthStore.getState().user?.email).toBe('admin@payday.demo'));
+    await waitFor(() => expect(useAuthStore.getState().user).toEqual(user));
+    expect(login).toHaveBeenCalledWith(user.email, 'secret');
   });
 
   it('shows an error beside each empty field', async () => {
     const login = vi.spyOn(apiClient, 'login');
     show(<LoginPage />);
-    await userEvent.clear(screen.getByLabelText('Email'));
-    await userEvent.clear(screen.getByLabelText('Password'));
     await press('Sign in');
     expect(await screen.findByText('Enter your email.')).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('Enter your password.');
     expect(login).not.toHaveBeenCalled();
   });
 
-  it('explains an unknown account above the form', async () => {
+  it('shows why signing in failed above the form', async () => {
+    vi.spyOn(apiClient, 'login').mockRejectedValue(new Error('No match'));
     show(<LoginPage />);
-    await userEvent.clear(screen.getByLabelText('Email'));
+    await userEvent.type(screen.getByLabelText('Password'), 'wrong');
     await userEvent.type(screen.getByLabelText('Email'), 'nobody@example.com');
     await press('Sign in');
-    expect(await screen.findByRole('alert')).toHaveTextContent('No active account found');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No match');
     expect(useAuthStore.getState().user).toBeNull();
   });
 
@@ -66,9 +71,21 @@ it('RegisterPage rejects a bad email and a short password', async () => {
   expect(register).not.toHaveBeenCalled();
 });
 
+it('ResetPasswordPage needs the token from the email', async () => {
+  const reset = vi.spyOn(apiClient, 'resetPassword').mockResolvedValue({ message: 'Done' });
+  const { unmount } = show(<ResetPasswordPage />);
+  expect(screen.getByRole('link', { name: 'Send a new link' })).toBeInTheDocument();
+  unmount();
+  show(<ResetPasswordPage />, '/reset-password?token=abc');
+  await userEvent.type(screen.getByLabelText('New password'), 'longenough1');
+  await userEvent.type(screen.getByLabelText('Confirm password'), 'longenough1');
+  await press('Update password');
+  await waitFor(() => expect(reset).toHaveBeenCalledWith('abc', 'longenough1'));
+});
+
 it('ResetPasswordPage rejects passwords that don’t match', async () => {
   const reset = vi.spyOn(apiClient, 'resetPassword');
-  show(<ResetPasswordPage />);
+  show(<ResetPasswordPage />, '/reset-password?token=abc');
   await userEvent.type(screen.getByLabelText('New password'), 'longenough1');
   await userEvent.type(screen.getByLabelText('Confirm password'), 'longenough2');
   await press('Update password');

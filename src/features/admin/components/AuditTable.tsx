@@ -1,14 +1,16 @@
 import type { AuditLogEntry } from '@/domain';
 import { formatDate } from '@/lib/date';
-import { DataTable, type Column } from '@/components/shared/DataTable';
+import { DataTable, PlainTable, type Column } from '@/components/shared/DataTable';
 import { TIMESTAMP, actionLabel } from '@/features/admin/labels';
 
 interface AuditTableProps {
   logs: AuditLogEntry[];
   locale: string;
+  /** These are already one page, with its own page buttons. */
+  paged?: boolean;
 }
 
-export function AuditTable({ logs, locale }: AuditTableProps) {
+export function AuditTable({ logs, locale, paged }: AuditTableProps) {
   const time = (log: AuditLogEntry) => formatDate(log.createdAt, locale, TIMESTAMP);
   const columns: Column<AuditLogEntry>[] = [
     { header: 'Time (UTC)', className: 'whitespace-nowrap text-muted-foreground', cell: time },
@@ -24,8 +26,9 @@ export function AuditTable({ logs, locale }: AuditTableProps) {
       cell: (log) => log.reason ?? 'None given',
     },
   ];
+  const Table = paged ? PlainTable : DataTable;
   return (
-    <DataTable
+    <Table
       label="Audit log"
       columns={columns}
       rows={logs}

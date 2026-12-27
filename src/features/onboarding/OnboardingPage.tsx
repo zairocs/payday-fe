@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Controller, FormProvider, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { parseMajorToMinor } from '@/domain';
-import { apiClient } from '@/lib/api/client';
+import { apiClient, deviceTimezone } from '@/lib/api/client';
 import { useIdempotencyKey } from '@/lib/api/useIdempotencyKey';
 import { suggestedBucketRows } from '@/lib/buckets';
 import { localMonthKey } from '@/lib/date';
@@ -52,6 +52,7 @@ export function OnboardingPage() {
   const logout = useAuthStore((s) => s.logout);
   const [step, setStep] = useState(0);
   const keyFor = useIdempotencyKey();
+  const fundSaved = useRef(false);
 
   const form = useForm<OnboardingValues>({
     resolver: zodResolver(onboardingSchema),
@@ -76,31 +77,37 @@ export function OnboardingPage() {
   async function finish(values: OnboardingValues) {
     if (!user) return;
     try {
+      // Keeps the account's own buckets where names match, so trying again after an error is safe.
+      const ids = new Map((await apiClient.getBuckets()).map((b) => [b.name.toLowerCase(), b.id]));
       const savedBuckets = await apiClient.updateBuckets(
-        user.id,
-        values.buckets.map((b) => ({ ...b, id: b.bucketId, percentage: Number(b.percentage) })),
+        values.buckets.map((b) => ({
+          ...b,
+          id: ids.get(b.name.toLowerCase()) ?? b.bucketId,
+          percentage: Number(b.percentage),
+        })),
       );
       const incomeMinor = parseMajorToMinor(values.income || '0', CURRENCY);
       if (incomeMinor > 0) {
         await apiClient.startSalaryMonth(
-          user.id,
           { incomeMinor, label: 'First Payday' },
           keyFor(incomeMinor),
         );
       }
       const fundBucket = savedBuckets.find((b) => b.isDefaultSinking) ?? savedBuckets[0];
-      if (values.fundName && fundBucket) {
-        await apiClient.createSinkingFund(user.id, {
+      if (values.fundName && fundBucket && !fundSaved.current) {
+        await apiClient.createSinkingFund({
           name: values.fundName,
           targetMinor: parseMajorToMinor(values.fundTarget, CURRENCY),
           savedMinor: 0,
           dueMonth: values.fundDue,
           bucketId: fundBucket.id,
         });
+        fundSaved.current = true;
       }
-      const updated = await apiClient.updateProfile(user.id, {
+      const updated = await apiClient.updateProfile({
         currency: CURRENCY,
         locale: values.locale,
+        timezone: deviceTimezone(),
         onboardingCompleted: true,
       });
       queryClient.invalidateQueries();
@@ -113,8 +120,12 @@ export function OnboardingPage() {
   }
 
   async function signOut() {
-    await apiClient.logout();
-    logout();
+    try {
+      await apiClient.logout();
+      logout();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'You weren’t signed out. Try again.');
+    }
   }
 
   async function onSubmit(e: React.FormEvent) {

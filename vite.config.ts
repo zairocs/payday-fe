@@ -12,6 +12,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: false,
+    // One address for both, so the browser sends the sign-in cookie.
+    proxy: { '/api': process.env.API_URL ?? 'http://localhost:3000' },
   },
   build: {
     // Vite inlines tiny fonts as data: URLs, which the CSP in vercel.json blocks.

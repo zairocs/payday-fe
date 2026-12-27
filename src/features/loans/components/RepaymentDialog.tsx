@@ -59,12 +59,7 @@ function RepaymentForm({ loan, onDone }: { loan: Loan; onDone: () => void }) {
 
   const mutation = useMutation({
     mutationFn: (values: FormValues) =>
-      apiClient.repayLoan(
-        user!.id,
-        loan.id,
-        parseMajorToMinor(values.amount, loan.currency),
-        keyFor(values),
-      ),
+      apiClient.repayLoan(loan.id, parseMajorToMinor(values.amount, loan.currency), keyFor(values)),
     onSuccess: () => {
       refreshBudget(queryClient, user?.id, 'loans');
       toast.success('Repayment recorded');

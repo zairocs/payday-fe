@@ -79,7 +79,7 @@ function NewFundForm({
 
   const mutation = useMutation({
     mutationFn: (v: FormValues) =>
-      apiClient.createSinkingFund(user!.id, {
+      apiClient.createSinkingFund({
         name: v.name,
         targetMinor: parseMajorToMinor(v.target, currency),
         savedMinor: parseMajorToMinor(v.saved || '0', currency),

@@ -72,7 +72,6 @@ function SalaryForm({
   const mutation = useMutation({
     mutationFn: (values: FormValues) =>
       apiClient.startSalaryMonth(
-        user!.id,
         {
           incomeMinor: parseMajorToMinor(values.amount, currency),
           carryOverTo: canCarryOver && values.carryOver ? values.carryOverTo : undefined,

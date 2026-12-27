@@ -33,7 +33,7 @@ export function ExpensesPage() {
   const [editing, setEditing] = useState<Expense | null>(null);
   const [deleting, setDeleting] = useState<Expense | null>(null);
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => apiClient.deleteExpense(user!.id, id),
+    mutationFn: (id: string) => apiClient.deleteExpense(id),
     onSuccess: () => {
       // Deleting can also mark a bill unpaid, or change a fund or the wait queue.
       refreshBudget(queryClient, user?.id, 'recurring', 'sinkingFunds', 'waitQueue');
@@ -43,7 +43,7 @@ export function ExpensesPage() {
   });
   const { data, isError, refetch } = useQuery({
     queryKey: ['dashboard', user?.id],
-    queryFn: () => apiClient.getDashboard(user!.id),
+    queryFn: () => apiClient.getDashboard(),
     enabled: Boolean(user),
   });
 

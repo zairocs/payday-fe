@@ -34,16 +34,16 @@ export function UserActions({ user, hideView }: UserActionsProps) {
   const mutation = useMutation({
     mutationFn: async (action: 'block' | 'unblock' | 'delete' | 'restore') => {
       if (action === 'delete') {
-        await apiClient.softDeleteUser(actor!, user.id, 'Deleted by admin');
+        await apiClient.softDeleteUser(user.id, 'Deleted by admin');
         return `${user.name} deleted. You can restore them for 30 days`;
       }
       if (action === 'restore') {
-        await apiClient.restoreUser(actor!, user.id);
+        await apiClient.restoreUser(user.id);
         return `${user.name} restored`;
       }
       const blocked = action === 'block';
       const reason = blocked ? 'Suspended by admin' : 'Unblocked by admin';
-      await apiClient.setUserBlocked(actor!, user.id, blocked, reason);
+      await apiClient.setUserBlocked(user.id, blocked, reason);
       return `${user.name} ${action}ed`;
     },
     onSuccess: (message) => {

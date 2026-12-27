@@ -86,7 +86,6 @@ function MoveMoneyForm({
   const mutation = useMutation({
     mutationFn: (values: FormValues) =>
       apiClient.transferBetweenSpendBuckets(
-        user!.id,
         {
           fromBucketId: values.fromBucketId,
           toBucketId: values.toBucketId,

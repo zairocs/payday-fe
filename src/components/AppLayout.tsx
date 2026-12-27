@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { BarChart3, LayoutDashboard, LogOut, Menu, Plus, Receipt } from 'lucide-react';
+import { toast } from 'sonner';
 import { ThemeMode } from '@/domain';
 import { useAuthStore } from '@/store/authStore';
 import { useTheme } from '@/components/useTheme';
@@ -90,9 +91,13 @@ export function AppLayout() {
   }
 
   async function handleLogout() {
-    await apiClient.logout();
-    logout();
-    navigate('/login');
+    try {
+      await apiClient.logout();
+      logout();
+      navigate('/login');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'You weren’t signed out. Try again.');
+    }
   }
 
   return (
@@ -216,7 +221,7 @@ export function AppLayout() {
         open={signOutOpen}
         onClose={() => setSignOutOpen(false)}
         title="Sign out?"
-        description="Your data stays saved in this browser."
+        description="Your data stays saved in your account."
         confirmLabel="Sign out"
         onConfirm={handleLogout}
       />

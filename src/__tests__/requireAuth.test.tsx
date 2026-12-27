@@ -2,10 +2,8 @@ import { expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { RequireAuth } from '@/App';
-import { createSeedDatabase } from '@/lib/api/mockDb';
 import { useAuthStore } from '@/store/authStore';
-
-const user = createSeedDatabase().users[0]!;
+import { user } from '@/test/fixtures';
 
 it.each([
   ['a new account to setup', false, '/', 'Setup'],

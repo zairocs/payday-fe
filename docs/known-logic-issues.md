@@ -27,4 +27,4 @@ Found while reviewing the app. Ticked items are fixed; the rest are the next pha
 - [x] Moving money between spend buckets had no screen. Fixed on the dashboard. No more than the bucket has left can be moved.
 - [x] Money left at the end of a month was dropped. Fixed: "Salary received" offers to add it to a locked bucket.
 - [x] Payday transfers for locked buckets couldn't be ticked off. Fixed on the dashboard, with `setBucketMoved`.
-- [x] Refreshing the page signed the user out. Fixed with `mockSession.ts`, labelled as mock auth. Replace it with the refresh cookie when the backend arrives.
+- [x] Refreshing the page signed the user out. The backend's refresh cookie now keeps people signed in.

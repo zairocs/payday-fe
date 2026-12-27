@@ -3,21 +3,23 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { apiClient } from '@/lib/api/client';
-import { loadMockDb, resetMockDb } from '@/lib/api/mockDb';
 import { useAuthStore } from '@/store/authStore';
+import { bill, dashboard, fund, loan, user, waitItem } from '@/test/fixtures';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 
 beforeEach(() => {
-  resetMockDb();
-  useAuthStore.setState({ user: loadMockDb().users[0]! });
+  useAuthStore.setState({ user });
+  vi.spyOn(apiClient, 'getDashboard').mockResolvedValue(dashboard);
+  vi.spyOn(apiClient, 'listRecurring').mockResolvedValue([bill]);
+  vi.spyOn(apiClient, 'listWaitItems').mockResolvedValue([waitItem]);
+  vi.spyOn(apiClient, 'listSinkingFunds').mockResolvedValue([fund]);
 });
 afterEach(() => vi.restoreAllMocks());
 
 it('keeps the skeleton until loans arrive, so amounts never show as zero first', async () => {
   let finish = () => {};
-  const loans = loadMockDb().loans;
   vi.spyOn(apiClient, 'listLoans').mockReturnValue(
-    new Promise((resolve) => (finish = () => resolve(loans))),
+    new Promise((resolve) => (finish = () => resolve([loan]))),
   );
   render(
     <QueryClientProvider client={new QueryClient()}>

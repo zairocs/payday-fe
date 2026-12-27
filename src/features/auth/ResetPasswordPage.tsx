@@ -1,6 +1,6 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { apiClient } from '@/lib/api/client';
@@ -23,6 +23,7 @@ type FormValues = z.infer<typeof schema>;
 
 export function ResetPasswordPage() {
   const navigate = useNavigate();
+  const token = useSearchParams()[0].get('token');
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { password: '', confirm: '' },
@@ -31,7 +32,7 @@ export function ResetPasswordPage() {
 
   async function onSubmit(values: FormValues) {
     try {
-      const res = await apiClient.resetPassword('mock-token', values.password);
+      const res = await apiClient.resetPassword(token!, values.password);
       toast.success(res.message);
       navigate('/login');
     } catch (err) {
@@ -39,6 +40,20 @@ export function ResetPasswordPage() {
         message: err instanceof Error ? err.message : 'Your password wasn’t updated. Try again.',
       });
     }
+  }
+
+  if (!token) {
+    return (
+      <AuthLayout
+        title="This link isn’t complete"
+        description="Open the link in your email again, or ask for a new one."
+        footer={<AuthLink to="/login">Back to sign in</AuthLink>}
+      >
+        <Button asChild fullWidth>
+          <Link to="/forgot-password">Send a new link</Link>
+        </Button>
+      </AuthLayout>
+    );
   }
 
   return (

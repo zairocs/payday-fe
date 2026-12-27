@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { apiClient } from '@/lib/api/client';
 import { emailField } from '@/lib/validation';
@@ -37,14 +36,9 @@ export function ForgotPasswordPage() {
       footer={<AuthLink to="/login">Back to sign in</AuthLink>}
     >
       {sent ? (
-        <div className="space-y-5">
-          <p role="status" className="break-words">
-            {sent}
-          </p>
-          <Button asChild fullWidth>
-            <Link to="/reset-password">Choose a new password</Link>
-          </Button>
-        </div>
+        <p role="status" className="break-words">
+          {sent} The link works for 1 hour.
+        </p>
       ) : (
         <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-5">
           <FormError>{errors.root?.message}</FormError>

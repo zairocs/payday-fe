@@ -1,15 +1,16 @@
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { loadMockDb, resetMockDb } from '@/lib/api/mockDb';
+import { apiClient } from '@/lib/api/client';
 import { useAuthStore } from '@/store/authStore';
+import { dashboard, user, waitItem } from '@/test/fixtures';
 import { QuickAddSheet } from '@/components/QuickAddSheet';
 import { ExpensesPage } from '@/features/expenses/ExpensesPage';
 
 function show(page: React.ReactNode, waitThresholdMinor = 500_000) {
-  useAuthStore.setState({ user: { ...loadMockDb().users[0]!, waitThresholdMinor } });
+  useAuthStore.setState({ user: { ...user, waitThresholdMinor } });
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>{page}</MemoryRouter>
@@ -18,7 +19,16 @@ function show(page: React.ReactNode, waitThresholdMinor = 500_000) {
 }
 const rows = () => within(screen.getByRole('table')).getAllByRole('row').length - 1;
 
-beforeEach(() => void resetMockDb());
+/** What the server holds, so a change shows once the screen reloads it. */
+let saved = dashboard.expenses;
+beforeEach(() => {
+  saved = dashboard.expenses;
+  vi.restoreAllMocks();
+  vi.spyOn(apiClient, 'getDashboard').mockImplementation(async () => ({
+    ...dashboard,
+    expenses: saved,
+  }));
+});
 
 it('shows what every bucket has left, and what this expense would leave', async () => {
   show(<QuickAddSheet open onClose={() => {}} />);
@@ -31,6 +41,7 @@ it('shows what every bucket has left, and what this expense would leave', async 
 });
 
 it('offers the wait queue only from the chosen amount up', async () => {
+  const create = vi.spyOn(apiClient, 'createWaitItem').mockResolvedValue(waitItem);
   show(<QuickAddSheet open onClose={() => {}} />, 10_000);
   await screen.findByRole('radio', { name: /Living/ });
   const offer = { name: 'Add to wait queue instead' };
@@ -42,12 +53,20 @@ it('offers the wait queue only from the chosen amount up', async () => {
   await userEvent.type(screen.getByLabelText(/Note/), 'Lamp');
   await userEvent.click(screen.getByRole('button', offer));
   await waitFor(() =>
-    expect(loadMockDb().waitQueue[0]).toMatchObject({ name: 'Lamp', priceMinor: 99_900 }),
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Lamp', priceMinor: 99_900 }),
+    ),
   );
-  expect(loadMockDb().expenses).toHaveLength(3);
 });
 
 it('searches, edits and deletes', async () => {
+  vi.spyOn(apiClient, 'updateExpense').mockImplementation(async (id, input) => {
+    saved = saved.map((e) => (e.id === id ? { ...e, ...input } : e));
+    return saved.find((e) => e.id === id)!;
+  });
+  vi.spyOn(apiClient, 'deleteExpense').mockImplementation(async (id) => {
+    saved = saved.filter((e) => e.id !== id);
+  });
   show(<ExpensesPage />);
   await userEvent.type(await screen.findByLabelText('Search expenses'), 'cinema');
   expect(rows()).toBe(1);

@@ -68,34 +68,34 @@ export function DashboardPage() {
   const queryClient = useQueryClient();
   const movedMutation = useMutation({
     mutationFn: ({ bucket, moved }: { bucket: BucketSummary; moved: boolean }) =>
-      apiClient.setBucketMoved(user!.id, bucket.id, moved),
+      apiClient.setBucketMoved(bucket.id, moved),
     onSuccess: () => refreshBudget(queryClient, user?.id),
     onError: (err: Error) => toast.error(err.message),
   });
 
   const { data, isError, refetch } = useQuery({
     queryKey: ['dashboard', user?.id],
-    queryFn: () => apiClient.getDashboard(user!.id),
+    queryFn: () => apiClient.getDashboard(),
     enabled: Boolean(user),
   });
   const { data: recurring = [], isPending: billsLoading } = useQuery({
     queryKey: ['recurring', user?.id],
-    queryFn: () => apiClient.listRecurring(user!.id),
+    queryFn: () => apiClient.listRecurring(),
     enabled: Boolean(user),
   });
   const { data: waitItems = [], isPending: waitLoading } = useQuery({
     queryKey: ['waitQueue', user?.id],
-    queryFn: () => apiClient.listWaitItems(user!.id),
+    queryFn: () => apiClient.listWaitItems(),
     enabled: Boolean(user),
   });
   const { data: sinkingFunds = [], isPending: fundsLoading } = useQuery({
     queryKey: ['sinkingFunds', user?.id],
-    queryFn: () => apiClient.listSinkingFunds(user!.id),
+    queryFn: () => apiClient.listSinkingFunds(),
     enabled: Boolean(user),
   });
   const { data: loans = [], isPending: loansLoading } = useQuery({
     queryKey: ['loans', user?.id],
-    queryFn: () => apiClient.listLoans(user!.id),
+    queryFn: () => apiClient.listLoans(),
     enabled: Boolean(user),
   });
 

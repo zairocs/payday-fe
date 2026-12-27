@@ -66,7 +66,7 @@ function NewItemForm({
 
   const mutation = useMutation({
     mutationFn: (values: FormValues) =>
-      apiClient.createWaitItem(user!.id, {
+      apiClient.createWaitItem({
         name: values.name,
         priceMinor: parseMajorToMinor(values.price, currency),
         bucketId: values.bucketId,

@@ -91,7 +91,6 @@ function SplitForm({
     mutationFn: () => {
       const percents = fillTo100(rows.map((row) => ({ ...row, percent: row.percent ?? 0 })));
       return apiClient.updateSplit(
-        user!.id,
         rows.map((row, i) => ({ bucketId: row.id, percentage: percents[i]! })),
       );
     },

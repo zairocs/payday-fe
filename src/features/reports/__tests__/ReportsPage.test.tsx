@@ -1,10 +1,21 @@
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { apiClient } from '@/lib/api/client';
-import { resetMockDb } from '@/lib/api/mockDb';
 import { useAuthStore } from '@/store/authStore';
+import {
+  allocations,
+  allocationsOf,
+  bucketId,
+  expenseOf,
+  expenses,
+  fund,
+  loan,
+  month,
+  monthOf,
+  user,
+} from '@/test/fixtures';
 import { ReportsPage } from '@/features/reports/ReportsPage';
 
 const show = () =>
@@ -16,23 +27,33 @@ const show = () =>
 /** The page text without spaces, so a label and its value read "SalaryPKR5,000.00". */
 const page = () => document.body.textContent!.replace(/\s/g, '');
 
-beforeEach(async () => {
-  resetMockDb();
-  const { user } = await apiClient.login('user@payday.demo', 'x');
+beforeEach(() => {
   useAuthStore.setState({ user });
-  // A second month: 1,995.00 left over goes to Investing, then 100.00 is spent.
-  const { buckets } = await apiClient.getDashboard(user.id);
-  const id = (name: string) => buckets.find((b) => b.name === name)!.id;
-  await apiClient.startSalaryMonth(
-    user.id,
-    { incomeMinor: 500_000, label: 'January', carryOverTo: id('Investing') },
-    'k',
-  );
-  await apiClient.addExpense(
-    user.id,
-    { bucketId: id('Living'), amountMinor: 10_000, note: 'Food' },
-    'k2',
-  );
+  // A second month: 1,995.00 left over went to Investing, then 100.00 was spent.
+  const january = {
+    ...monthOf('january', 'January', '2027-01-01T00:00:00.000Z'),
+    carriedOverMinor: 199_500,
+    carriedOverTo: bucketId('Investing'),
+  };
+  vi.spyOn(apiClient, 'getReportsData').mockResolvedValue({
+    budgetMonths: [{ ...month, isActive: false, endedAt: january.startedAt }, january],
+    allocations: [
+      ...allocations,
+      ...allocationsOf(january).map((a) =>
+        a.bucketName === 'Investing' ? { ...a, allocatedMinor: a.allocatedMinor + 199_500 } : a,
+      ),
+    ],
+    expenses: [
+      ...expenses,
+      {
+        ...expenseOf('Food', 'Living', 10_000),
+        budgetMonthId: january.id,
+        occurredAt: '2027-01-02T10:00:00.000Z',
+      },
+    ],
+    sinkingFunds: [fund],
+    loans: [loan],
+  });
 });
 
 it('clears the month to show everything, counting carried money once', async () => {

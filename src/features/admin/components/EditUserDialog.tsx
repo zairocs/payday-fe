@@ -41,7 +41,7 @@ function EditUserForm({ user, onDone }: { user: User; onDone: () => void }) {
 
   async function onSubmit(values: FormValues) {
     try {
-      const updated = await apiClient.updateAdminUser(actor!, user.id, values);
+      const updated = await apiClient.updateAdminUser(user.id, values);
       if (updated.id === actor?.id) setUser(updated);
       refreshAdminData(queryClient);
       toast.success('Changes saved');

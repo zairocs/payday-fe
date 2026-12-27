@@ -1,4 +1,4 @@
-/** "Alex Morgan (Demo User)" as "Alex Morgan", for tight spaces. */
+/** "Alex Morgan (Work)" as "Alex Morgan", for tight spaces. */
 export function shortName(name: string): string {
   return name.replace(/\s*\(.*\)\s*$/, '') || name;
 }

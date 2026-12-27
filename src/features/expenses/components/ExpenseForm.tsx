@@ -37,7 +37,7 @@ export function ExpenseForm({ expense, onDone }: { expense?: Expense; onDone: ()
 
   const { data, isLoading } = useQuery({
     queryKey: ['dashboard', user?.id],
-    queryFn: () => apiClient.getDashboard(user!.id),
+    queryFn: () => apiClient.getDashboard(),
     enabled: Boolean(user),
   });
   const buckets = data?.buckets ?? [];
@@ -80,8 +80,8 @@ export function ExpenseForm({ expense, onDone }: { expense?: Expense; onDone: ()
         note: values.note || 'Quick expense',
       };
       return expense
-        ? apiClient.updateExpense(user!.id, expense.id, input)
-        : apiClient.addExpense(user!.id, input, keyFor(input));
+        ? apiClient.updateExpense(expense.id, input)
+        : apiClient.addExpense(input, keyFor(input));
     },
     onSuccess: () => {
       refreshBudget(queryClient, user?.id);
@@ -93,7 +93,7 @@ export function ExpenseForm({ expense, onDone }: { expense?: Expense; onDone: ()
 
   const waitMutation = useMutation({
     mutationFn: (values: FormValues) =>
-      apiClient.createWaitItem(user!.id, {
+      apiClient.createWaitItem({
         name: values.note,
         priceMinor: parseMajorToMinor(values.amount, currency),
         bucketId: values.bucketId,

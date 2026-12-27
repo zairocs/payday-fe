@@ -6,7 +6,7 @@ import { formatMoney, type RecurringExpense } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { refreshBudget } from '@/lib/api/refreshBudget';
 import { useIdempotencyKey } from '@/lib/api/useIdempotencyKey';
-import { formatDate, localMonthKey } from '@/lib/date';
+import { formatDate } from '@/lib/date';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/shared/IconButton';
@@ -45,20 +45,19 @@ export function RecurringPage() {
     refetch,
   } = useQuery({
     queryKey: ['recurring', user?.id],
-    queryFn: () => apiClient.listRecurring(user!.id),
+    queryFn: () => apiClient.listRecurring(),
     enabled: Boolean(user),
   });
   const { data: buckets = [], isPending: bucketsLoading } = useQuery({
     queryKey: ['buckets', user?.id],
-    queryFn: () => apiClient.getBuckets(user!.id),
+    queryFn: () => apiClient.getBuckets(),
     enabled: Boolean(user),
   });
 
   const payMutation = useMutation({
-    mutationFn: (bill: RecurringExpense) => {
-      const month = localMonthKey();
-      return apiClient.payRecurring(user!.id, bill.id, month, keyFor([bill.id, month]));
-    },
+    mutationFn: (bill: RecurringExpense) =>
+      // The version changes when a payment is undone, so paying again isn't taken for a retry.
+      apiClient.payRecurring(bill.id, keyFor([bill.id, bill.version])),
     onSuccess: (_data, bill) => {
       refreshBudget(queryClient, user?.id, 'recurring');
       toast.success(`${bill.name} paid and added to expenses`);
@@ -67,7 +66,7 @@ export function RecurringPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => apiClient.deleteRecurring(user!.id, id),
+    mutationFn: (id: string) => apiClient.deleteRecurring(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['recurring', user?.id] });
       toast.success('Bill deleted');

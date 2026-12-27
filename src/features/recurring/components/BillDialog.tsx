@@ -74,9 +74,7 @@ function BillForm({
         dayOfMonth: Number(values.dueDay),
         bucketId: values.bucketId,
       };
-      return bill
-        ? apiClient.updateRecurring(user!.id, bill.id, input)
-        : apiClient.createRecurring(user!.id, input);
+      return bill ? apiClient.updateRecurring(bill.id, input) : apiClient.createRecurring(input);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['recurring', user?.id] });

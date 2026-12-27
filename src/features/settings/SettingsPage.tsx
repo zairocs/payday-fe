@@ -8,7 +8,6 @@ import {
   Lock,
   MonitorSmartphone,
   Pencil,
-  RefreshCw,
   ShieldCheck,
   SunMoon,
 } from 'lucide-react';
@@ -30,7 +29,6 @@ import { useTheme } from '@/components/useTheme';
 import { Avatar } from '@/components/shared/Avatar';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/shared/ChoiceGroup';
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { MoneyField, TextField } from '@/components/shared/Field';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { RowsSkeleton } from '@/components/shared/PageSkeleton';
@@ -56,25 +54,24 @@ function Settings({ user }: { user: User }) {
   const [editingName, setEditingName] = useState(false);
   const [editingThreshold, setEditingThreshold] = useState(false);
   const [editingBuckets, setEditingBuckets] = useState(false);
-  const [resetOpen, setResetOpen] = useState(false);
 
   const { data: sessions } = useQuery({
     queryKey: ['sessions', user.id],
-    queryFn: () => apiClient.listSessions(user.id),
+    queryFn: () => apiClient.listSessions(),
   });
 
   const { data: buckets } = useQuery({
     queryKey: ['buckets', user.id],
-    queryFn: () => apiClient.getBuckets(user.id),
+    queryFn: () => apiClient.getBuckets(),
   });
   const threshold = user.waitThresholdMinor;
 
   async function save(
-    patch: Parameters<typeof apiClient.updateProfile>[1],
+    patch: Parameters<typeof apiClient.updateProfile>[0],
     message: string,
   ): Promise<boolean> {
     try {
-      setUser(await apiClient.updateProfile(user.id, patch));
+      setUser(await apiClient.updateProfile(patch));
       toast.success(message);
       return true;
     } catch (err) {
@@ -85,7 +82,7 @@ function Settings({ user }: { user: User }) {
 
   async function exportData() {
     try {
-      const data = await apiClient.exportUserData(user.id);
+      const data = await apiClient.exportUserData();
       downloadFile(
         `paydrop-export-${new Date().toISOString().slice(0, 10)}.json`,
         JSON.stringify(data, null, 2),
@@ -95,11 +92,6 @@ function Settings({ user }: { user: User }) {
     } catch {
       toast.error('Your data wasn’t exported. Try again.');
     }
-  }
-
-  function loadDemoData() {
-    apiClient.resetDemoData();
-    window.location.reload();
   }
 
   return (
@@ -158,7 +150,7 @@ function Settings({ user }: { user: User }) {
               </SettingRow>
             </ul>
           </Panel>
-          <Panel className="flex-1" title="Your data" description="Stored in this browser only.">
+          <Panel className="flex-1" title="Your data" description="Saved in your Paydrop account.">
             <ul className="divide-y border-t">
               <SettingRow
                 icon={Download}
@@ -167,20 +159,6 @@ function Settings({ user }: { user: User }) {
               >
                 <Button variant="outline" size="sm" aria-label="Export data" onClick={exportData}>
                   Export
-                </Button>
-              </SettingRow>
-              <SettingRow
-                icon={RefreshCw}
-                title="Demo data"
-                description="Replace everything with sample data."
-              >
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-label="Load demo data"
-                  onClick={() => setResetOpen(true)}
-                >
-                  Load
                 </Button>
               </SettingRow>
               <SettingRow
@@ -308,15 +286,6 @@ function Settings({ user }: { user: User }) {
           buckets={buckets}
         />
       )}
-      <ConfirmDialog
-        open={resetOpen}
-        onClose={() => setResetOpen(false)}
-        title="Load demo data?"
-        description="This replaces everything you’ve added with sample data and signs you out. It can’t be undone."
-        confirmLabel="Load demo data"
-        destructive
-        onConfirm={loadDemoData}
-      />
     </div>
   );
 }

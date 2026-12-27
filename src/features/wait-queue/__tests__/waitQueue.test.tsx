@@ -2,16 +2,10 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { WaitItemStatus } from '@/domain';
 import { apiClient } from '@/lib/api/client';
-import { createSeedDatabase } from '@/lib/api/mockDb';
 import { useAuthStore } from '@/store/authStore';
+import { buckets, user, waitItem as item } from '@/test/fixtures';
 import { WaitQueuePage } from '@/features/wait-queue/WaitQueuePage';
-
-const db = createSeedDatabase();
-const buckets = db.buckets.filter((b) => b.userId === db.users[0]!.id);
-const user = db.users[0]!;
-const item = db.waitQueue.find((w) => w.status === WaitItemStatus.WAITING)!;
 
 function show(waitUntil: string) {
   vi.spyOn(apiClient, 'listWaitItems').mockResolvedValue([{ ...item, waitUntil }]);
@@ -36,12 +30,12 @@ it('keeps Buy locked while the wait is running, but lets it be dropped', async (
   show(daysFromNow(2.5));
   expect((await screen.findAllByRole('button', { name: `Buy ${item.name}` }))[0]).toBeDisabled();
   await userEvent.click(screen.getAllByRole('button', { name: `Drop ${item.name}` })[0]!);
-  await waitFor(() => expect(resolve).toHaveBeenCalledWith(user.id, item.id, 'DROP'));
+  await waitFor(() => expect(resolve).toHaveBeenCalledWith(item.id, 'DROP'));
 });
 
 it('buys straight away once the wait is over', async () => {
   const resolve = vi.spyOn(apiClient, 'resolveWaitItem').mockResolvedValue(item);
   show(daysFromNow(-1));
   await clickBuy();
-  await waitFor(() => expect(resolve).toHaveBeenCalledWith(user.id, item.id, 'BUY'));
+  await waitFor(() => expect(resolve).toHaveBeenCalledWith(item.id, 'BUY'));
 });

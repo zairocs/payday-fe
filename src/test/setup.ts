@@ -1,7 +1,10 @@
 import '@testing-library/jest-dom/vitest';
 import { vi } from 'vitest';
 
-// Recent Node versions hide jsdom's localStorage, which the mock API writes to.
+// A test that forgets to stub an API call fails at once instead of reaching for a server.
+vi.stubGlobal('fetch', () => Promise.reject(new Error('This API call isn’t stubbed')));
+
+// Recent Node versions hide jsdom's localStorage, which some screens save choices to.
 if (typeof localStorage === 'undefined') {
   const stored = new Map<string, string>();
   vi.stubGlobal('localStorage', {

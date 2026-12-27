@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createSeedDatabase } from '@/lib/api/mockDb';
+import { admin, user } from '@/test/fixtures';
 import { getNavGroups } from '@/components/navigation';
 
-const [user, admin] = createSeedDatabase().users;
 const paths = (u: typeof user) => getNavGroups(u ?? null).flatMap((g) => g.items.map((i) => i.to));
 
 describe('getNavGroups', () => {

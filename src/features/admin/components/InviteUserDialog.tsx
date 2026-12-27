@@ -6,7 +6,6 @@ import { z } from 'zod';
 import { RoleKey, RoleKeySchema } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { emailField, personNameField } from '@/lib/validation';
-import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/shared/Field';
 import { Modal } from '@/components/shared/Modal';
@@ -28,7 +27,6 @@ export function InviteUserDialog({ open, onClose }: { open: boolean; onClose: ()
 }
 
 function InviteUserForm({ onDone }: { onDone: () => void }) {
-  const actor = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -38,10 +36,10 @@ function InviteUserForm({ onDone }: { onDone: () => void }) {
 
   async function onSubmit(values: FormValues) {
     try {
-      await apiClient.createAdminUser(actor!, values);
+      await apiClient.createAdminUser(values);
       queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
       queryClient.invalidateQueries({ queryKey: ['auditLogs'] });
-      toast.success('User invited (mock, no email sent)');
+      toast.success('Invite sent');
       onDone();
     } catch (err) {
       form.setError('email', {

@@ -58,12 +58,12 @@ export function LoansPage() {
     refetch,
   } = useQuery({
     queryKey: ['loans', user?.id],
-    queryFn: () => apiClient.listLoans(user!.id),
+    queryFn: () => apiClient.listLoans(),
     enabled: Boolean(user),
   });
   const { data: buckets = [], isPending: bucketsLoading } = useQuery({
     queryKey: ['buckets', user?.id],
-    queryFn: () => apiClient.getBuckets(user!.id),
+    queryFn: () => apiClient.getBuckets(),
     enabled: Boolean(user),
   });
 

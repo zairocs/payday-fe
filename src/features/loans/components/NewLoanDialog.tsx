@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { LoanDirection, parseMajorToMinor, type Bucket } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { refreshBudget } from '@/lib/api/refreshBudget';
+import { useIdempotencyKey } from '@/lib/api/useIdempotencyKey';
 import { amountField, bucketField } from '@/lib/validation';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
@@ -57,6 +58,7 @@ function NewLoanForm({
 }) {
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
+  const keyFor = useIdempotencyKey();
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -73,13 +75,16 @@ function NewLoanForm({
 
   const mutation = useMutation({
     mutationFn: (values: FormValues) =>
-      apiClient.createLoan(user!.id, {
-        direction: values.direction,
-        person: values.person,
-        principalMinor: parseMajorToMinor(values.amount, currency),
-        bucketId: values.bucketId,
-        note: values.note,
-      }),
+      apiClient.createLoan(
+        {
+          direction: values.direction,
+          person: values.person,
+          principalMinor: parseMajorToMinor(values.amount, currency),
+          bucketId: values.bucketId,
+          note: values.note,
+        },
+        keyFor(values),
+      ),
     onSuccess: () => {
       refreshBudget(queryClient, user?.id, 'loans');
       toast.success('Loan saved');

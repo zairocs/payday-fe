@@ -1,14 +1,14 @@
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { loadMockDb, resetMockDb } from '@/lib/api/mockDb';
+import { apiClient } from '@/lib/api/client';
 import { useAuthStore } from '@/store/authStore';
+import { bucketId, buckets, month, user } from '@/test/fixtures';
 import { SalaryDialog } from '@/features/dashboard/components/SalaryDialog';
 
 function show(leftMinor: number) {
-  const db = loadMockDb();
-  useAuthStore.setState({ user: db.users[0]! });
+  useAuthStore.setState({ user });
   render(
     <QueryClientProvider client={new QueryClient()}>
       <SalaryDialog
@@ -16,13 +16,14 @@ function show(leftMinor: number) {
         onClose={() => {}}
         currentMonthLabel="December Payday"
         leftMinor={leftMinor}
-        buckets={db.buckets.filter((b) => b.userId === db.users[0]!.id)}
+        buckets={buckets}
       />
     </QueryClientProvider>,
   );
 }
 
-beforeEach(() => void resetMockDb());
+const start = vi.spyOn(apiClient, 'startSalaryMonth');
+beforeEach(() => void start.mockReset().mockResolvedValue(month));
 
 it('adds last month’s money to Investing when its text is pressed', async () => {
   show(199_500);
@@ -34,12 +35,10 @@ it('adds last month’s money to Investing when its text is pressed', async () =
   await userEvent.type(screen.getByLabelText('Amount received'), '5000');
   await userEvent.click(screen.getByRole('button', { name: 'Start budget month' }));
   await waitFor(() =>
-    expect(
-      loadMockDb().budgetMonths.find((m) => m.isActive && m.userId === loadMockDb().users[0]!.id),
-    ).toMatchObject({
-      incomeMinor: 500_000,
-      carriedOverMinor: 199_500,
-    }),
+    expect(start).toHaveBeenCalledWith(
+      { incomeMinor: 500_000, carryOverTo: bucketId('Investing') },
+      expect.any(String),
+    ),
   );
 });
 

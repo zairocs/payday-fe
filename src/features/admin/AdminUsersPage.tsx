@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import { UserStatus, type User } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { formatDate } from '@/lib/date';
+import { useDebounced } from '@/lib/useDebounced';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
 import { PlainTable, type Column } from '@/components/shared/DataTable';
@@ -27,17 +28,18 @@ export function AdminUsersPage() {
   const actor = useAuthStore((s) => s.user);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ALL');
+  const searched = useDebounced(search);
   const paging = usePageState();
   const [inviteOpen, setInviteOpen] = useState(false);
 
   const { data, isError, isPlaceholderData, refetch } = useQuery({
-    queryKey: ['adminUsers', search, status, paging.page, paging.pageSize],
+    queryKey: ['adminUsers', searched, status, paging.page, paging.pageSize],
     queryFn: () =>
       apiClient.listAdminUsers({
         page: paging.page,
         limit: paging.pageSize,
-        search,
-        status,
+        search: searched,
+        status: status === 'ALL' ? undefined : status,
         // Deleted accounts only show when that status is chosen.
         includeDeleted: status === UserStatus.DELETED,
       }),

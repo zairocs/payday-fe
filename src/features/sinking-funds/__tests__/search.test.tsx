@@ -3,14 +3,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { apiClient } from '@/lib/api/client';
-import { createSeedDatabase } from '@/lib/api/mockDb';
 import { useAuthStore } from '@/store/authStore';
+import { buckets, fund, user } from '@/test/fixtures';
 import { SinkingFundsPage } from '@/features/sinking-funds/SinkingFundsPage';
 
 it('filters funds by name, and can show them all again', async () => {
-  const db = createSeedDatabase();
-  const fund = db.sinkingFunds[0]!;
-  useAuthStore.setState({ user: db.users[0]! });
+  useAuthStore.setState({ user });
+  vi.spyOn(apiClient, 'getBuckets').mockResolvedValue(buckets);
   vi.spyOn(apiClient, 'listSinkingFunds').mockResolvedValue([
     { ...fund, id: 'car', name: 'Car insurance' },
     { ...fund, id: 'eid', name: 'Eid clothes' },

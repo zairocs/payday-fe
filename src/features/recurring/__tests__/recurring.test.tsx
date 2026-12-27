@@ -3,14 +3,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { apiClient } from '@/lib/api/client';
-import { createSeedDatabase } from '@/lib/api/mockDb';
 import { useAuthStore } from '@/store/authStore';
+import { bill, buckets, expenses, user } from '@/test/fixtures';
 import { getBillDue } from '@/features/recurring/due';
 import { RecurringPage } from '@/features/recurring/RecurringPage';
-
-const db = createSeedDatabase();
-const buckets = db.buckets.filter((b) => b.userId === db.users[0]!.id);
-const bill = db.recurring[0]!;
 
 describe('getBillDue', () => {
   const now = new Date('2026-12-25T10:00:00Z');
@@ -33,7 +29,7 @@ describe('getBillDue', () => {
 describe('RecurringPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    useAuthStore.setState({ user: db.users[0]! });
+    useAuthStore.setState({ user });
     vi.spyOn(apiClient, 'listRecurring').mockResolvedValue([bill]);
     vi.spyOn(apiClient, 'getBuckets').mockResolvedValue(buckets);
     render(
@@ -51,7 +47,24 @@ describe('RecurringPage', () => {
     );
     expect(remove).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Delete bill' }));
-    await waitFor(() => expect(remove).toHaveBeenCalledWith(db.users[0]!.id, bill.id));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(bill.id));
+  });
+
+  it('uses a new key once a payment was undone, so paying again isn’t taken for a retry', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T10:00:00Z') });
+    const pay = vi.spyOn(apiClient, 'payRecurring').mockResolvedValue(expenses[0]!);
+    const press = async () =>
+      userEvent.click((await screen.findAllByRole('button', { name: /^Pay Gym/ }))[0]!);
+    await press();
+    await waitFor(() => expect(pay).toHaveBeenCalledTimes(1));
+    vi.mocked(apiClient.listRecurring).mockResolvedValue([{ ...bill, version: 3 }]);
+    await press();
+    await waitFor(() => expect(pay.mock.calls.length).toBeGreaterThan(1));
+    await waitFor(async () => {
+      await press();
+      expect(pay.mock.lastCall![1]).not.toBe(pay.mock.calls[0]![1]);
+    });
+    vi.useRealTimers();
   });
 
   it('shows an error beside each missing field and saves nothing', async () => {

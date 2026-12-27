@@ -4,7 +4,7 @@ import { Panel } from '@/components/shared/Panel';
 const SECTIONS = [
   {
     title: 'Data we store',
-    text: 'Paydrop stores your profile, region and currency, buckets, budget months, expenses, recurring bills, wait queue items, sinking funds and loans. In this version, all of it stays in this browser’s local storage.',
+    text: 'Paydrop stores your profile, region and currency, buckets, budget months, expenses, recurring bills, wait queue items, sinking funds and loans. It is kept in Paydrop’s database, and only over encrypted connections. We also keep the devices you sign in from, with their IP addresses. Your password is stored only as a one-way hash.',
   },
   {
     title: 'What admins can see',
@@ -12,14 +12,14 @@ const SECTIONS = [
   },
   {
     title: 'Deleting your account',
-    text: 'Deleted accounts are kept for 30 days so they can be restored if you ask. Permanent removal after that will come with the online version.',
+    text: 'Deleted accounts are kept for 30 days so they can be restored if you ask. After that, the account and all of its data are erased for good.',
   },
 ];
 
 export function PrivacyPolicyPage() {
   return (
     <div className="max-w-3xl space-y-4 md:space-y-5">
-      <PageHeader title="Privacy policy" description="Last updated December 25, 2026" />
+      <PageHeader title="Privacy policy" description="Last updated December 28, 2026" />
       <Panel>
         <div className="divide-y">
           {SECTIONS.map((section) => (

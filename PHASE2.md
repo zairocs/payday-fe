@@ -1,6 +1,6 @@
 # Payday Buckets — Phase 2 Backend Contract (NestJS + PostgreSQL + Prisma)
 
-This document defines the REST API contract (`/api/v1`) and database schema of the NestJS backend in the `payday-be` repo. The frontend still uses its mock API; switching it to HTTP is the next step.
+This document defines the REST API contract (`/api/v1`) and database schema of the NestJS backend in the `payday-be` repo. The frontend calls it through `src/lib/api/client.ts`.
 
 ## Security & Architecture Requirements
 

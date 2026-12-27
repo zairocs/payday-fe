@@ -38,18 +38,18 @@ export function WaitQueuePage() {
     refetch,
   } = useQuery({
     queryKey: ['waitQueue', user?.id],
-    queryFn: () => apiClient.listWaitItems(user!.id),
+    queryFn: () => apiClient.listWaitItems(),
     enabled: Boolean(user),
   });
   const { data: buckets = [], isPending: bucketsLoading } = useQuery({
     queryKey: ['buckets', user?.id],
-    queryFn: () => apiClient.getBuckets(user!.id),
+    queryFn: () => apiClient.getBuckets(),
     enabled: Boolean(user),
   });
 
   const resolveMutation = useMutation({
     mutationFn: ({ item, action }: { item: WaitItem; action: 'BUY' | 'DROP' }) =>
-      apiClient.resolveWaitItem(user!.id, item.id, action),
+      apiClient.resolveWaitItem(item.id, action),
     onSuccess: (_data, { item, action }) => {
       refreshBudget(queryClient, user?.id, 'waitQueue');
       toast.success(

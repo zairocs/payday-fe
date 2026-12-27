@@ -39,7 +39,7 @@ export function ReportsPage() {
   const [monthId, setMonthId] = useState('');
   const { data, isError, refetch } = useQuery({
     queryKey: ['reports', user?.id],
-    queryFn: () => apiClient.getReportsData(user!.id),
+    queryFn: () => apiClient.getReportsData(),
     enabled: Boolean(user),
   });
 

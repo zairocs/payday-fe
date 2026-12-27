@@ -79,7 +79,6 @@ function EditBucketsForm({ buckets, onDone }: { buckets: Bucket[]; onDone: () =>
           return before && percentText(before) === row.percentage;
         });
       return apiClient.updateBuckets(
-        user!.id,
         next.map((row) => ({
           ...row,
           id: row.bucketId,

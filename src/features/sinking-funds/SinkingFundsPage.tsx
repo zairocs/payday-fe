@@ -12,6 +12,7 @@ import {
 } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { refreshBudget } from '@/lib/api/refreshBudget';
+import { useIdempotencyKey } from '@/lib/api/useIdempotencyKey';
 import { formatMonth } from '@/lib/date';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
@@ -42,18 +43,23 @@ export function SinkingFundsPage() {
     refetch,
   } = useQuery({
     queryKey: ['sinkingFunds', user?.id],
-    queryFn: () => apiClient.listSinkingFunds(user!.id),
+    queryFn: () => apiClient.listSinkingFunds(),
     enabled: Boolean(user),
   });
   const { data: buckets = [], isPending: bucketsLoading } = useQuery({
     queryKey: ['buckets', user?.id],
-    queryFn: () => apiClient.getBuckets(user!.id),
+    queryFn: () => apiClient.getBuckets(),
     enabled: Boolean(user),
   });
 
+  const keyFor = useIdempotencyKey();
   const contributeMutation = useMutation({
     mutationFn: (fund: SinkingFund) =>
-      apiClient.addSinkingContribution(user!.id, fund.id, getSinkingFundDueThisMonthMinor(fund)),
+      apiClient.addSinkingContribution(
+        fund.id,
+        getSinkingFundDueThisMonthMinor(fund),
+        keyFor([fund.id, fund.version]),
+      ),
     onSuccess: (_data, fund) => {
       refreshBudget(queryClient, user?.id, 'sinkingFunds');
       toast.success(`${money(getSinkingFundDueThisMonthMinor(fund))} added to ${fund.name}`);
@@ -61,7 +67,7 @@ export function SinkingFundsPage() {
     onError: (err: Error) => toast.error(err.message),
   });
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => apiClient.deleteSinkingFund(user!.id, id),
+    mutationFn: (id: string) => apiClient.deleteSinkingFund(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sinkingFunds', user?.id] });
       toast.success('Sinking fund deleted');
