@@ -1,6 +1,15 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Clock, PiggyBank, Repeat, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { Label } from '@/components/ui/label';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import {
+  ArrowRightLeft,
+  Clock,
+  PiggyBank,
+  Repeat,
+  SlidersHorizontal,
+  type LucideIcon,
+} from 'lucide-react';
 import {
   BucketHealth,
   WaitItemStatus,
@@ -12,17 +21,27 @@ import {
 } from '@/domain';
 import { amountOnly } from '@/lib/amount';
 import { apiClient } from '@/lib/api/client';
+import { refreshBudget } from '@/lib/api/refreshBudget';
 import { roundPercent } from '@/lib/split';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { Meter } from '@/components/ui/Meter';
-import { PlainTable, type Column } from '@/components/ui/DataTable';
-import { Money } from '@/components/ui/Money';
-import { Panel } from '@/components/ui/Panel';
-import { StatStrip } from '@/components/ui/StatStrip';
-import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Meter } from '@/components/shared/Meter';
+import { PlainTable, type Column } from '@/components/shared/DataTable';
+import { Money } from '@/components/shared/Money';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  ChartSkeleton,
+  PanelSkeleton,
+  SkeletonPage,
+  StatStripSkeleton,
+} from '@/components/shared/PageSkeleton';
+import { Panel } from '@/components/shared/Panel';
+import { StatStrip } from '@/components/shared/StatStrip';
+import { EmptyState, ErrorState } from '@/components/shared/States';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { MoveMoneyDialog } from '@/features/dashboard/components/MoveMoneyDialog';
 import { PaydaySplit } from '@/features/dashboard/components/PaydaySplit';
 import { SalaryDialog } from '@/features/dashboard/components/SalaryDialog';
 import { SplitDialog } from '@/features/dashboard/components/SplitDialog';
@@ -44,29 +63,37 @@ const HEALTH = {
 export function DashboardPage() {
   const user = useAuthStore((s) => s.user);
   const [splitOpen, setSplitOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [salaryOpen, setSalaryOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const movedMutation = useMutation({
+    mutationFn: ({ bucket, moved }: { bucket: BucketSummary; moved: boolean }) =>
+      apiClient.setBucketMoved(user!.id, bucket.id, moved),
+    onSuccess: () => refreshBudget(queryClient, user?.id),
+    onError: (err: Error) => toast.error(err.message),
+  });
 
   const { data, isError, refetch } = useQuery({
     queryKey: ['dashboard', user?.id],
     queryFn: () => apiClient.getDashboard(user!.id),
     enabled: Boolean(user),
   });
-  const { data: recurring = [] } = useQuery({
+  const { data: recurring = [], isPending: billsLoading } = useQuery({
     queryKey: ['recurring', user?.id],
     queryFn: () => apiClient.listRecurring(user!.id),
     enabled: Boolean(user),
   });
-  const { data: waitItems = [] } = useQuery({
+  const { data: waitItems = [], isPending: waitLoading } = useQuery({
     queryKey: ['waitQueue', user?.id],
     queryFn: () => apiClient.listWaitItems(user!.id),
     enabled: Boolean(user),
   });
-  const { data: sinkingFunds = [] } = useQuery({
+  const { data: sinkingFunds = [], isPending: fundsLoading } = useQuery({
     queryKey: ['sinkingFunds', user?.id],
     queryFn: () => apiClient.listSinkingFunds(user!.id),
     enabled: Boolean(user),
   });
-  const { data: loans = [] } = useQuery({
+  const { data: loans = [], isPending: loansLoading } = useQuery({
     queryKey: ['loans', user?.id],
     queryFn: () => apiClient.listLoans(user!.id),
     enabled: Boolean(user),
@@ -75,13 +102,26 @@ export function DashboardPage() {
   if (isError) {
     return <ErrorState title="Your dashboard didn’t load" onRetry={() => refetch()} />;
   }
-  if (!data) {
+  // Wait for every list, so figures never show as zero first.
+  if (!data || billsLoading || waitLoading || fundsLoading || loansLoading) {
     return (
-      <div className="space-y-6" role="status" aria-label="Loading dashboard">
-        <Skeleton className="h-72" />
-        <Skeleton className="h-24" />
-        <Skeleton className="h-64" />
-      </div>
+      <SkeletonPage label="Loading dashboard">
+        <div className="grid gap-4 md:gap-5 xl:grid-cols-12">
+          <Skeleton className="h-52 rounded-xl xl:col-span-5" />
+          <PanelSkeleton className="xl:col-span-7">
+            <Skeleton className="mx-4 mb-5 h-24 md:mx-5" />
+          </PanelSkeleton>
+        </div>
+        <StatStripSkeleton count={4} />
+        <div className="grid gap-4 md:gap-5 xl:grid-cols-12">
+          <PanelSkeleton rows={4} className="xl:col-span-8" />
+          <PanelSkeleton rows={3} className="xl:col-span-4" />
+          <PanelSkeleton className="xl:col-span-8">
+            <ChartSkeleton />
+          </PanelSkeleton>
+          <PanelSkeleton rows={3} className="xl:col-span-4" />
+        </div>
+      </SkeletonPage>
     );
   }
 
@@ -98,8 +138,9 @@ export function DashboardPage() {
   const spendTotal = spend.reduce((sum, b) => sum + b.allocatedMinor, 0);
   const lockedTotal = locked.reduce((sum, b) => sum + b.allocatedMinor, 0);
   const { owedToYouMinor, youOweMinor } = calculateLoanTotalsMinor(loans);
+  const carriedMinor = activeMonth?.carriedOverMinor ?? 0;
   const savingsRate = activeMonth?.incomeMinor
-    ? Math.round((lockedTotal / activeMonth.incomeMinor) * 100)
+    ? Math.round((lockedTotal / (activeMonth.incomeMinor + carriedMinor)) * 100)
     : 0;
 
   const upcoming: Array<{
@@ -132,14 +173,17 @@ export function DashboardPage() {
         when: `until ${formatDay(w.waitUntil)}`,
         amount: money(w.priceMinor),
       })),
-    ...sinkingFunds.map((f) => ({
-      id: f.id,
-      icon: PiggyBank,
-      name: f.name,
-      kind: 'Sinking fund',
-      when: `due ${new Date(`${f.dueMonth}-01T00:00:00Z`).toLocaleDateString(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' })}`,
-      amount: money(f.targetMinor),
-    })),
+    // Funds that have reached their target need nothing more.
+    ...sinkingFunds
+      .filter((f) => f.savedMinor < f.targetMinor)
+      .map((f) => ({
+        id: f.id,
+        icon: PiggyBank,
+        name: f.name,
+        kind: 'Sinking fund',
+        when: `due ${new Date(`${f.dueMonth}-01T00:00:00Z`).toLocaleDateString(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' })}`,
+        amount: money(f.targetMinor),
+      })),
   ].slice(0, 5);
 
   const safeToSpendMinor = calculateSafeToSpendMinor(allocations, expenses);
@@ -200,7 +244,7 @@ export function DashboardPage() {
           </section>
           <Panel
             title="How this salary is split"
-            description={`${money(activeMonth.incomeMinor)} received`}
+            description={`${money(activeMonth.incomeMinor)} received${carriedMinor > 0 ? `, plus ${money(carriedMinor)} from last month` : ''}`}
             className="xl:col-span-7"
           >
             <div className="px-4 pb-5 pt-2 md:px-5">
@@ -264,14 +308,29 @@ export function DashboardPage() {
             description={`Amounts in ${currency}`}
             className="xl:col-span-8"
             action={
-              <Button
-                variant="soft"
-                size="sm"
-                icon={SlidersHorizontal}
-                onClick={() => setSplitOpen(true)}
-              >
-                Adjust split
-              </Button>
+              <div className="flex w-full gap-2 sm:w-auto">
+                {spend.length > 1 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    icon={ArrowRightLeft}
+                    disabled={!spend.some((b) => b.remainingMinor > 0)}
+                    onClick={() => setMoveOpen(true)}
+                  >
+                    Move money
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1"
+                  icon={SlidersHorizontal}
+                  onClick={() => setSplitOpen(true)}
+                >
+                  Adjust split
+                </Button>
+              </div>
             }
           >
             <PlainTable
@@ -323,29 +382,39 @@ export function DashboardPage() {
 
           <Panel
             title="Move on payday"
-            description="Set aside before you spend"
+            description="Tick each one off once you’ve moved it"
             className="xl:col-span-4"
           >
             <ul className="divide-y border-t">
               {locked.map((bucket) => (
-                <li
-                  key={bucket.id}
-                  className="flex min-h-16 items-center justify-between gap-4 px-4 py-2 text-sm md:px-5"
-                >
-                  <div className="min-w-0">
-                    <p className="break-words font-medium">{bucket.name}</p>
-                    <p className="text-muted-foreground">
-                      {roundPercent(bucket.percentage)}% of salary
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="money font-semibold">{money(bucket.allocatedMinor)}</p>
-                    {bucket.transferred ? (
-                      <StatusBadge tone="good">Moved</StatusBadge>
-                    ) : (
-                      <span className="text-muted-foreground">Not moved yet</span>
-                    )}
-                  </div>
+                <li key={bucket.id}>
+                  <Label className="relative flex min-h-16 cursor-pointer items-center gap-3 px-4 py-2 text-sm transition-colors hover:bg-surface-raised md:px-5">
+                    <Checkbox
+                      aria-label={`${bucket.name} moved`}
+                      checked={bucket.transferred}
+                      disabled={movedMutation.isPending}
+                      onCheckedChange={(moved) =>
+                        movedMutation.mutate({ bucket, moved: moved === true })
+                      }
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words font-medium">{bucket.name}</p>
+                      <p className="text-muted-foreground">
+                        {roundPercent(bucket.percentage)}% of salary
+                        {carriedMinor > 0 &&
+                          bucket.id === activeMonth.carriedOverTo &&
+                          `, plus ${money(carriedMinor)} from last month`}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="money font-semibold">{money(bucket.allocatedMinor)}</p>
+                      {bucket.transferred ? (
+                        <StatusBadge tone="good">Moved</StatusBadge>
+                      ) : (
+                        <span className="text-muted-foreground">Not moved yet</span>
+                      )}
+                    </div>
+                  </Label>
                 </li>
               ))}
             </ul>
@@ -361,10 +430,18 @@ export function DashboardPage() {
           buckets={summaries}
         />
       )}
+      <MoveMoneyDialog
+        open={moveOpen}
+        onClose={() => setMoveOpen(false)}
+        buckets={spend}
+        currency={currency}
+      />
       <SalaryDialog
         open={salaryOpen}
         onClose={() => setSalaryOpen(false)}
         currentMonthLabel={activeMonth?.label ?? null}
+        leftMinor={safeToSpendMinor}
+        buckets={data.buckets}
       />
     </div>
   );

@@ -93,6 +93,9 @@ export interface BudgetMonth extends BaseEntity {
   startedAt: IsoTimestamp;
   endedAt: IsoTimestamp | null;
   incomeMinor: number;
+  /** Left from the month before and added to a locked bucket, on top of the salary. */
+  carriedOverMinor?: number;
+  carriedOverTo?: UUID | null;
   currency: CurrencyCode;
   isActive: boolean;
 }
@@ -122,6 +125,8 @@ export interface Expense extends BaseEntity {
   relatedLoanId: UUID | null;
   relatedRecurringId: UUID | null;
   relatedWaitItemId: UUID | null;
+  /** Set when money was added to a sinking fund. */
+  relatedFundId?: UUID | null;
 }
 
 export interface RecurringExpense extends BaseEntity {

@@ -1,6 +1,6 @@
 import type { AuditLogEntry } from '@/domain';
 import { formatDate } from '@/lib/date';
-import { DataTable, type Column } from '@/components/ui/DataTable';
+import { DataTable, type Column } from '@/components/shared/DataTable';
 import { TIMESTAMP, actionLabel } from '@/features/admin/labels';
 
 interface AuditTableProps {

@@ -5,8 +5,8 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { apiClient } from '@/lib/api/client';
 import { newPasswordField } from '@/lib/validation';
-import { Button } from '@/components/ui/Button';
-import { PasswordField } from '@/components/ui/Field';
+import { Button } from '@/components/ui/button';
+import { PasswordField } from '@/components/shared/Field';
 import { AuthLayout, AuthLink, FormError } from '@/features/auth/components/AuthLayout';
 import { PasswordStrength } from '@/features/auth/components/PasswordStrength';
 

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { DailyChart } from '@/components/charts/DailyChart';
-import { Meter } from '@/components/ui/Meter';
-import { Panel } from '@/components/ui/Panel';
+import { Meter } from '@/components/shared/Meter';
+import { Panel } from '@/components/shared/Panel';
 import { cn } from '@/lib/utils';
 import type { BucketSummary } from '@/features/dashboard/summary';
 

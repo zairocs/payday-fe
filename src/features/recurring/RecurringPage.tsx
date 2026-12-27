@@ -4,18 +4,27 @@ import { toast } from 'sonner';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { formatMoney, type RecurringExpense } from '@/domain';
 import { apiClient } from '@/lib/api/client';
-import { createIdempotencyKey } from '@/lib/api/types';
+import { refreshBudget } from '@/lib/api/refreshBudget';
+import { useIdempotencyKey } from '@/lib/api/useIdempotencyKey';
 import { formatDate, localMonthKey } from '@/lib/date';
 import { useAuthStore } from '@/store/authStore';
-import { Button, IconButton } from '@/components/ui/Button';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { DataTable, type Column } from '@/components/ui/DataTable';
-import { Money } from '@/components/ui/Money';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { Panel } from '@/components/ui/Panel';
-import { StatStrip } from '@/components/ui/StatStrip';
-import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/shared/IconButton';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { DataTable, type Column } from '@/components/shared/DataTable';
+import { Money } from '@/components/shared/Money';
+import { PageHeader } from '@/components/shared/PageHeader';
+import {
+  HeaderSkeleton,
+  PanelSkeleton,
+  SkeletonPage,
+  StatStripSkeleton,
+} from '@/components/shared/PageSkeleton';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Panel } from '@/components/shared/Panel';
+import { StatStrip } from '@/components/shared/StatStrip';
+import { EmptyState, ErrorState } from '@/components/shared/States';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { BillCalendar } from '@/features/recurring/components/BillCalendar';
 import { BillDialog } from '@/features/recurring/components/BillDialog';
 import { getBillDue } from '@/features/recurring/due';
@@ -23,6 +32,7 @@ import { getBillDue } from '@/features/recurring/due';
 export function RecurringPage() {
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
+  const keyFor = useIdempotencyKey();
   const [form, setForm] = useState<{ open: boolean; bill: RecurringExpense | null }>({
     open: false,
     bill: null,
@@ -38,20 +48,19 @@ export function RecurringPage() {
     queryFn: () => apiClient.listRecurring(user!.id),
     enabled: Boolean(user),
   });
-  const { data: buckets = [] } = useQuery({
+  const { data: buckets = [], isPending: bucketsLoading } = useQuery({
     queryKey: ['buckets', user?.id],
     queryFn: () => apiClient.getBuckets(user!.id),
     enabled: Boolean(user),
   });
 
   const payMutation = useMutation({
-    mutationFn: (bill: RecurringExpense) =>
-      apiClient.payRecurring(user!.id, bill.id, localMonthKey(), createIdempotencyKey()),
+    mutationFn: (bill: RecurringExpense) => {
+      const month = localMonthKey();
+      return apiClient.payRecurring(user!.id, bill.id, month, keyFor([bill.id, month]));
+    },
     onSuccess: (_data, bill) => {
-      queryClient.invalidateQueries({ queryKey: ['recurring', user?.id] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard', user?.id] });
-      queryClient.invalidateQueries({ queryKey: ['expenses', user?.id] });
-      queryClient.invalidateQueries({ queryKey: ['reports', user?.id] });
+      refreshBudget(queryClient, user?.id, 'recurring');
       toast.success(`${bill.name} paid and added to expenses`);
     },
     onError: (err: Error) => toast.error(err.message),
@@ -67,13 +76,18 @@ export function RecurringPage() {
   });
 
   if (isError) return <ErrorState title="Your bills didn’t load" onRetry={() => refetch()} />;
-  if (!bills) {
+  if (!bills || bucketsLoading) {
     return (
-      <div className="space-y-5" role="status" aria-label="Loading bills">
-        <Skeleton className="h-14" />
-        <Skeleton className="h-20" />
-        <Skeleton className="h-64" />
-      </div>
+      <SkeletonPage label="Loading bills">
+        <HeaderSkeleton />
+        <StatStripSkeleton count={3} />
+        <div className="grid items-start gap-4 md:gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <PanelSkeleton rows={3} />
+          <PanelSkeleton>
+            <Skeleton className="mx-4 mb-5 h-64 md:mx-5" />
+          </PanelSkeleton>
+        </div>
+      </SkeletonPage>
     );
   }
 
@@ -82,10 +96,8 @@ export function RecurringPage() {
   const bucketNames = new Map(buckets.map((b) => [b.id, b.name]));
   const bucketName = (bill: RecurringExpense) => bucketNames.get(bill.bucketId) ?? 'Removed bucket';
   const sorted = [...bills].sort((a, b) => a.dayOfMonth - b.dayOfMonth);
-  const next = sorted.find((bill) => {
-    const due = getBillDue(bill);
-    return !due.paid && due.daysAway >= 0;
-  });
+  // An overdue bill still has to be paid, so it comes before later ones.
+  const next = sorted.find((bill) => !getBillDue(bill).paid);
   const shortDate = (date: Date) => formatDate(date, locale, { day: 'numeric', month: 'short' });
   const amount = (bill: RecurringExpense) => (
     <span className="money font-semibold">
@@ -97,11 +109,12 @@ export function RecurringPage() {
     <div className="flex items-center justify-end gap-1">
       {!getBillDue(bill).paid && (
         <Button
-          variant="soft"
+          variant="outline"
           size="sm"
-          className="mr-1 flex-1 md:flex-none"
+          className="flex-1 md:flex-none"
           aria-label={`Pay ${bill.name} now`}
           disabled={payMutation.isPending}
+          loading={payMutation.isPending && payMutation.variables.id === bill.id}
           onClick={() => payMutation.mutate(bill)}
         >
           Pay now
@@ -193,13 +206,13 @@ export function RecurringPage() {
                     <span className="text-sm text-muted-foreground">{getBillDue(next).label}</span>
                   </>
                 ) : (
-                  <span className="font-semibold">None left this month</span>
+                  <span className="font-semibold">All paid this month</span>
                 ),
               },
               { label: 'Bills', value: <span className="figure">{bills.length}</span> },
             ]}
           />
-          <div className="grid gap-4 md:gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="grid items-start gap-4 md:gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
             <Panel title="Your bills">
               <DataTable
                 label="Recurring bills"

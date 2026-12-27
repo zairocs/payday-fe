@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { SUGGESTED_BUCKET_TEMPLATE } from '@/domain';
+import { suggestedBucketRows } from '@/lib/buckets';
 import { localMonthKey } from '@/lib/date';
 import { onboardingSchema, type OnboardingValues } from '@/features/onboarding/schema';
 
 const valid: OnboardingValues = {
   income: '150,000',
   locale: 'en-PK',
-  buckets: SUGGESTED_BUCKET_TEMPLATE.map((b) => ({ ...b, percentage: String(b.percentage) })),
+  buckets: suggestedBucketRows(),
   fundName: '',
   fundTarget: '',
   fundDue: localMonthKey(new Date(), 6),
@@ -29,6 +29,11 @@ describe('onboardingSchema', () => {
   it('needs at least one spend bucket', () => {
     const buckets = valid.buckets.map((b) => ({ ...b, type: 'LOCKED' as const }));
     expect(messages({ buckets })[0]).toMatch(/at least one spend bucket/);
+  });
+
+  it('needs a different name for each bucket', () => {
+    const buckets = valid.buckets.map((b, i) => (i === 0 ? { ...b, name: 'fun' } : b));
+    expect(messages({ buckets })).toEqual(['Give each bucket a different name.']);
   });
 
   it('needs both a name and a target for the first fund', () => {

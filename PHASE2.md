@@ -1,6 +1,6 @@
 # Payday Buckets — Phase 2 Backend Contract (NestJS + PostgreSQL + Prisma)
 
-This document defines the REST API contract (`/api/v1`) and database schema that the Phase 2 NestJS backend must implement so the Phase 1 frontend can switch from mock mode to HTTP mode without rewriting the UI.
+This document defines the REST API contract (`/api/v1`) and database schema of the NestJS backend in the `payday-be` repo. The frontend still uses its mock API; switching it to HTTP is the next step.
 
 ## Security & Architecture Requirements
 
@@ -10,11 +10,11 @@ This document defines the REST API contract (`/api/v1`) and database schema that
 - Public registration (`POST /api/v1/auth/register`) creates `USER` accounts only.
 - First `SUPER_ADMIN` is created via a server-side seed script.
 - Errors follow **RFC 7807 Problem Details** (`application/problem+json`).
-- Money-affecting writes (`POST /expenses`, `POST /budget-months/salary`, `POST /loans/:id/repayments`, `POST /transfers`) require an `Idempotency-Key` header.
+- Money-affecting writes (`POST /expenses`, `POST /budget-months/salary`, `POST /transfers`, `POST /recurring/:id/pay`, `POST /sinking-funds/:id/contributions`, `POST /loans`, `POST /loans/:id/repayments`) require an `Idempotency-Key` header.
 - Soft delete on every entity (`deleted_at`, `deleted_by`). Queries exclude deleted rows by default.
 - Scheduled cron jobs:
-  1. Recurring expense auto-logging (daily check).
-  2. 30-day permanent purge of soft-deleted users.
+  1. 30-day permanent purge of soft-deleted users, plus expired sessions, reset links and idempotency keys.
+  2. Recurring expense auto-logging: not built. People pay each bill themselves with the Pay button.
 
 ## REST API Endpoints (`/api/v1`)
 
@@ -23,23 +23,32 @@ This document defines the REST API contract (`/api/v1`) and database schema that
 | POST | `/auth/login` | Public | Returns access token + sets refresh cookie |
 | POST | `/auth/register` | Public | Creates `USER` role only |
 | POST | `/auth/refresh` | Cookie | Rotates refresh token |
-| POST | `/auth/logout` | Authenticated | Revokes session & clears cookie |
+| POST | `/auth/logout` | Cookie | Revokes session & clears cookie |
 | POST | `/auth/forgot-password` | Public | Sends reset link |
 | POST | `/auth/reset-password` | Public | Consumes reset token |
 | GET | `/me` | Authenticated | Current user + resolved permissions |
 | PATCH | `/me` | Authenticated | Profile, currency, locale, timezone, threshold |
+| GET | `/me/sessions` | Authenticated | Signed-in devices |
+| GET | `/me/export` | `self:data_export` | Everything the account holds |
+| GET | `/dashboard` | `self:budget_manage` | Active month, buckets, allocations, that month’s expenses |
+| GET | `/reports` | `self:budget_manage` | All months, allocations, expenses, funds and loans |
 | GET | `/buckets` | `self:budget_manage` | Active buckets for user |
-| PUT | `/buckets` | `self:budget_manage` | Validates total percentage === 100% |
-| POST | `/budget-months/salary` | `self:budget_manage` | `Idempotency-Key`; starts new budget month |
+| PUT | `/buckets` | `self:budget_manage` | Full list. Validates total percentage === 100% and at least one SPEND bucket. `moves` maps each removed bucket to the one taking over its money and records; `400` if it is needed and missing. Also updates the active month |
+| POST | `/budget-months/salary` | `self:budget_manage` | `Idempotency-Key`; starts new budget month. Optional `carryOverTo` (LOCKED bucket) gets what was left to spend, worked out on the server |
 | GET | `/budget-months` | `self:budget_manage` | Paginated history |
+| PATCH | `/budget-months/active/allocations/:bucketId` | `self:budget_manage` | `transferred` true or false; LOCKED buckets only |
 | GET | `/expenses` | `self:budget_manage` | Paginated, filterable by month/bucket |
 | POST | `/expenses` | `self:budget_manage` | `Idempotency-Key`; supports negative credits |
-| POST | `/transfers` | `self:budget_manage` | `Idempotency-Key`; SPEND buckets only |
+| PATCH | `/expenses/:id` | `self:budget_manage` | Bucket, amount, note. `409` for loan and sinking fund entries |
+| DELETE | `/expenses/:id` | `self:budget_manage` | Undoes the bill payment, purchase or fund contribution that logged it. `409` for loan entries |
+| POST | `/transfers` | `self:budget_manage` | `Idempotency-Key`; SPEND buckets only. `400` above what the bucket has left |
 | GET/POST/PATCH/DELETE | `/recurring` | `self:budget_manage` | Recurring expenses (day 1–28) |
-| GET/POST/PATCH | `/wait-queue` | `self:budget_manage` | 7-day wait items (`WAITING`/`BOUGHT`/`DROPPED`) |
-| GET/POST/PATCH/DELETE | `/sinking-funds` | `self:budget_manage` | Target, saved, dueMonth |
+| POST | `/recurring/:id/pay` | `self:budget_manage` | `Idempotency-Key`; once a month in the user’s time zone, `409` if already paid |
+| GET/POST/PATCH | `/wait-queue` | `self:budget_manage` | 7-day wait items (`WAITING`/`BOUGHT`/`DROPPED`). `409` when buying before `wait_until`; buying needs an active month |
+| GET/POST/DELETE | `/sinking-funds` | `self:budget_manage` | Target, saved, dueMonth |
+| POST | `/sinking-funds/:id/contributions` | `self:budget_manage` | `Idempotency-Key`; logs an expense against the fund's bucket, up to the target |
 | GET/POST | `/loans` | `self:budget_manage` | `LENT` / `BORROWED` |
-| POST | `/loans/:id/repayments` | `self:budget_manage` | `Idempotency-Key`; partial payments allowed |
+| POST | `/loans/:id/repayments` | `self:budget_manage` | `Idempotency-Key`; partial payments allowed, `400` above the remaining balance |
 | GET | `/admin/users` | `users:read` | Search, sort, status/role filters, pagination |
 | GET | `/admin/users/:id` | `users:read` | Profile, sessions, activity log, counts, salary and per-bucket totals. No individual expenses |
 | POST | `/admin/users` | `users:create` | Invite / temporary password flow |
@@ -52,7 +61,8 @@ This document defines the REST API contract (`/api/v1`) and database schema that
 | POST | `/admin/users/:id/revoke-sessions` | `users:revoke_sessions` | Signs out all sessions |
 | GET | `/admin/audit-logs` | `audit:read` | Append-only, filterable |
 | GET | `/admin/audit-logs/export` | `audit:export` | CSV export |
-| POST | `/admin/support-access` | `support_access:start` | Re-auth + reason; read-only, 30-min expiry |
+| POST | `/admin/support-access` | `support_access:start` | Re-auth + reason; 30-min expiry. Recorded only: it opens no individual entries |
+| POST | `/admin/support-access/:id/end` | `support_access:start` | Ends it early |
 
 ## Database Schema (PostgreSQL)
 
@@ -70,18 +80,19 @@ Core tables:
 - `roles` (`id`, `key` unique, `name`, `description`)
 - `permissions` (`id`, `key` unique, `description`)
 - `role_permissions` (`role_id`, `permission_id`, PK)
-- `users` (`id`, `email` partial unique where `deleted_at IS NULL`, `password_hash`, `name`, `role_id` FK, `status`, `currency`, `locale`, `timezone`, `wait_threshold_minor`, `last_login_at`, `blocked_reason`, `deleted_reason`)
-- `buckets` (`id`, `user_id` FK, `name`, `percentage`, `type`, `color`, `sort_order`)
-- `budget_months` (`id`, `user_id` FK, `label`, `started_at`, `ended_at`, `income_minor`, `currency`, `is_active`)
-- `bucket_allocations` (`id`, `user_id`, `budget_month_id` FK, `bucket_id` FK, `allocated_minor`, `currency`, `transferred`, `transferred_at`)
-- `expenses` (`id`, `user_id` FK, `budget_month_id` FK, `bucket_id` FK, `amount_minor`, `currency`, `note`, `occurred_at`, `is_credit`, `related_loan_id`, `related_recurring_id`, `related_wait_item_id`)
+- `users` (`id`, `email` partial unique where `deleted_at IS NULL`, `password_hash`, `name`, `avatar_url`, `onboarding_completed`, `role_id` FK, `status`, `currency`, `locale`, `timezone`, `wait_threshold_minor`, `last_login_at`, `blocked_reason`, `deleted_reason`)
+- `buckets` (`id`, `user_id` FK, `name`, `percentage`, `type`, `color`, `sort_order`, `is_default_sinking`)
+- `budget_months` (`id`, `user_id` FK, `label`, `started_at`, `ended_at`, `income_minor`, `carried_over_minor`, `carried_over_to` FK, `currency`, `is_active`)
+- `bucket_allocations` (`id`, `user_id`, `budget_month_id` FK, `bucket_id` FK, `bucket_name`, `bucket_type`, `percentage`, `allocated_minor`, `currency`, `transferred`, `transferred_at`)
+- `expenses` (`id`, `user_id` FK, `budget_month_id` FK, `bucket_id` FK, `amount_minor`, `currency`, `note`, `occurred_at`, `is_credit`, `related_loan_id`, `related_recurring_id`, `related_wait_item_id`, `related_fund_id`)
 - `recurring_expenses` (`id`, `user_id` FK, `name`, `amount_minor`, `currency`, `day_of_month`, `bucket_id` FK, `last_logged_month_key`, `is_active`)
 - `wait_items` (`id`, `user_id` FK, `name`, `price_minor`, `currency`, `bucket_id` FK, `status`, `wait_until`, `resolved_at`)
-- `sinking_funds` (`id`, `user_id` FK, `name`, `target_minor`, `saved_minor`, `currency`, `due_month`, `bucket_id` FK)
+- `sinking_funds` (`id`, `user_id` FK, `name`, `target_minor`, `saved_minor`, `currency`, `due_month`, `contributed_month_key`, `contributed_minor`, `bucket_id` FK)
 - `loans` (`id`, `user_id` FK, `direction`, `person`, `principal_minor`, `repaid_minor`, `currency`, `bucket_id` FK, `note`, `status`, `settled_at`)
 - `loan_repayments` (`id`, `user_id` FK, `loan_id` FK, `budget_month_id` FK, `bucket_id` FK, `amount_minor`, `currency`, `note`, `repaid_at`)
 - `bucket_transfers` (`id`, `user_id` FK, `budget_month_id` FK, `from_bucket_id` FK, `to_bucket_id` FK, `amount_minor`, `currency`, `reason`, `transferred_at`)
-- `user_sessions` (`id`, `user_id` FK, `refresh_token_hash`, `device`, `ip_address`, `user_agent`, `last_active_at`, `expires_at`, `revoked_at`)
+- `user_sessions` (`id`, `user_id` FK, `refresh_token_hash`, `previous_token_hash`, `rotated_at`, `device`, `ip_address`, `user_agent`, `last_active_at`, `expires_at`, `revoked_at`)
 - `audit_logs` (**append-only**, no `UPDATE`/`DELETE` grants) (`id`, `actor_id`, `actor_email`, `action`, `target_user_id`, `target_email`, `reason`, `ip_address`, `device`, `metadata JSONB`, `created_at`)
 - `support_access_grants` (`id`, `admin_id` FK, `target_user_id` FK, `reason`, `started_at`, `expires_at`, `ended_at`)
-- `idempotency_keys` (`key` PK, `user_id` FK, `endpoint`, `response_status`, `response_body JSONB`, `created_at`)
+- `idempotency_keys` (`user_id` FK + `key` PK, `endpoint`, `response_status`, `response_body JSONB`, `created_at`)
+- `password_reset_tokens` (`id`, `user_id` FK, `token_hash` unique, `expires_at`, `used_at`, `created_at`)

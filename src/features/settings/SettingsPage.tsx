@@ -2,20 +2,40 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Download, MonitorSmartphone, Pencil, RefreshCw, ShieldCheck, SunMoon } from 'lucide-react';
-import { ThemeMode, type User } from '@/domain';
+import {
+  Clock,
+  Download,
+  Lock,
+  MonitorSmartphone,
+  Pencil,
+  RefreshCw,
+  ShieldCheck,
+  SunMoon,
+} from 'lucide-react';
+import {
+  BucketType,
+  ThemeMode,
+  formatMoney,
+  minorToMajor,
+  parseMajorToMinor,
+  type User,
+} from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { downloadFile } from '@/lib/download';
-import { nameField } from '@/lib/validation';
+import { roundPercent } from '@/lib/split';
+import { nameField, optionalAmountField } from '@/lib/validation';
+import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/authStore';
 import { useTheme } from '@/components/useTheme';
-import { Avatar } from '@/components/ui/Avatar';
-import { Button } from '@/components/ui/Button';
-import { Segmented } from '@/components/ui/ChoiceGroup';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { TextField } from '@/components/ui/Field';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { Panel } from '@/components/ui/Panel';
+import { Avatar } from '@/components/shared/Avatar';
+import { Button } from '@/components/ui/button';
+import { Segmented } from '@/components/shared/ChoiceGroup';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { MoneyField, TextField } from '@/components/shared/Field';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { RowsSkeleton } from '@/components/shared/PageSkeleton';
+import { Panel } from '@/components/shared/Panel';
+import { EditBucketsDialog } from '@/features/settings/components/EditBucketsDialog';
 import { EditSettingDialog } from '@/features/settings/components/EditSettingDialog';
 import { SettingRow } from '@/features/settings/components/SettingRow';
 
@@ -34,12 +54,20 @@ function Settings({ user }: { user: User }) {
   const setUser = useAuthStore((s) => s.setUser);
   const { theme, setTheme } = useTheme();
   const [editingName, setEditingName] = useState(false);
+  const [editingThreshold, setEditingThreshold] = useState(false);
+  const [editingBuckets, setEditingBuckets] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
 
-  const { data: sessions = [] } = useQuery({
+  const { data: sessions } = useQuery({
     queryKey: ['sessions', user.id],
     queryFn: () => apiClient.listSessions(user.id),
   });
+
+  const { data: buckets } = useQuery({
+    queryKey: ['buckets', user.id],
+    queryFn: () => apiClient.getBuckets(user.id),
+  });
+  const threshold = user.waitThresholdMinor;
 
   async function save(
     patch: Parameters<typeof apiClient.updateProfile>[1],
@@ -86,7 +114,7 @@ function Settings({ user }: { user: User }) {
             <p className="break-all text-sm text-muted-foreground">{user.email}</p>
           </div>
           <Button
-            variant="secondary"
+            variant="outline"
             size="sm"
             icon={Pencil}
             fullWidth="mobile"
@@ -110,15 +138,120 @@ function Settings({ user }: { user: User }) {
                   onChange={setTheme}
                 />
               </SettingRow>
+              <SettingRow
+                icon={Clock}
+                title="Suggest the wait queue"
+                description={
+                  threshold > 0
+                    ? `For expenses of ${formatMoney(threshold, user.currency, user.locale)} or more.`
+                    : 'Off.'
+                }
+              >
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label="Change when to suggest the wait queue"
+                  onClick={() => setEditingThreshold(true)}
+                >
+                  Change
+                </Button>
+              </SettingRow>
             </ul>
           </Panel>
-
-          <Panel title="Signed-in devices" className="flex-1">
+          <Panel className="flex-1" title="Your data" description="Stored in this browser only.">
             <ul className="divide-y border-t">
-              {sessions.length === 0 && (
+              <SettingRow
+                icon={Download}
+                title="Export"
+                description="Download everything as a JSON file."
+              >
+                <Button variant="outline" size="sm" aria-label="Export data" onClick={exportData}>
+                  Export
+                </Button>
+              </SettingRow>
+              <SettingRow
+                icon={RefreshCw}
+                title="Demo data"
+                description="Replace everything with sample data."
+              >
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label="Load demo data"
+                  onClick={() => setResetOpen(true)}
+                >
+                  Load
+                </Button>
+              </SettingRow>
+              <SettingRow
+                icon={ShieldCheck}
+                title="Privacy policy"
+                description="What is stored, and who can see it."
+              >
+                <Button asChild variant="outline" size="sm">
+                  <Link to="/privacy" aria-label="Read the privacy policy">
+                    Read
+                  </Link>
+                </Button>
+              </SettingRow>
+            </ul>
+          </Panel>
+        </div>
+
+        <div className="flex flex-col gap-4 md:gap-5">
+          <Panel
+            title="Buckets"
+            description="How each salary is split."
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                icon={Pencil}
+                disabled={!buckets?.length}
+                onClick={() => setEditingBuckets(true)}
+              >
+                Edit buckets
+              </Button>
+            }
+          >
+            {!buckets && (
+              <div role="status" aria-label="Loading buckets">
+                <RowsSkeleton rows={5} />
+              </div>
+            )}
+            <ul className={cn('divide-y text-sm', buckets && 'border-t')}>
+              {buckets?.map((bucket) => (
+                <li
+                  key={bucket.id}
+                  className="flex min-h-11 items-center justify-between gap-4 px-4 py-2 md:px-5"
+                >
+                  <span className="min-w-0 break-words font-medium">{bucket.name}</span>
+                  <span className="flex shrink-0 items-center gap-4">
+                    <span className="flex items-center gap-1.5 text-muted-foreground">
+                      {bucket.type === BucketType.LOCKED && (
+                        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {bucket.type === BucketType.LOCKED ? 'Locked' : 'Spend'}
+                    </span>
+                    <span className="money w-14 text-right font-semibold">
+                      {roundPercent(bucket.percentage)}%
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+          <Panel title="Signed-in devices" className="flex-1">
+            {!sessions && (
+              <div role="status" aria-label="Loading devices">
+                <RowsSkeleton rows={1} />
+              </div>
+            )}
+            <ul className={cn('divide-y', sessions && 'border-t')}>
+              {sessions?.length === 0 && (
                 <SettingRow icon={MonitorSmartphone} title="No other devices are signed in" />
               )}
-              {sessions.map((session) => (
+              {sessions?.map((session) => (
                 <SettingRow
                   key={session.id}
                   icon={MonitorSmartphone}
@@ -133,45 +266,6 @@ function Settings({ user }: { user: User }) {
             </ul>
           </Panel>
         </div>
-
-        <Panel title="Your data" description="Stored in this browser only.">
-          <ul className="divide-y border-t">
-            <SettingRow
-              icon={Download}
-              title="Export"
-              description="Download everything as a JSON file."
-            >
-              <Button variant="secondary" size="sm" aria-label="Export data" onClick={exportData}>
-                Export
-              </Button>
-            </SettingRow>
-            <SettingRow
-              icon={RefreshCw}
-              title="Demo data"
-              description="Replace everything with sample data."
-            >
-              <Button
-                variant="secondary"
-                size="sm"
-                aria-label="Load demo data"
-                onClick={() => setResetOpen(true)}
-              >
-                Load
-              </Button>
-            </SettingRow>
-            <SettingRow
-              icon={ShieldCheck}
-              title="Privacy policy"
-              description="What is stored, and who can see it."
-            >
-              <Button asChild variant="secondary" size="sm">
-                <Link to="/privacy" aria-label="Read the privacy policy">
-                  Read
-                </Link>
-              </Button>
-            </SettingRow>
-          </ul>
-        </Panel>
       </div>
 
       <EditSettingDialog
@@ -184,6 +278,36 @@ function Settings({ user }: { user: User }) {
       >
         {(input) => <TextField label="Name" autoComplete="name" autoFocus {...input} />}
       </EditSettingDialog>
+      <EditSettingDialog
+        open={editingThreshold}
+        title="Suggest the wait queue"
+        field={optionalAmountField}
+        initial={threshold > 0 ? minorToMajor(threshold, user.currency).toFixed(2) : ''}
+        onSave={(amount) =>
+          save(
+            { waitThresholdMinor: parseMajorToMinor(amount || '0', user.currency) },
+            'Wait queue setting saved',
+          )
+        }
+        onClose={() => setEditingThreshold(false)}
+      >
+        {(input) => (
+          <MoneyField
+            label="For expenses of at least"
+            currency={user.currency}
+            hint="When you add one this big, you’re offered 7 days to think it over. Leave it blank to turn this off."
+            autoFocus
+            {...input}
+          />
+        )}
+      </EditSettingDialog>
+      {buckets && (
+        <EditBucketsDialog
+          open={editingBuckets}
+          onClose={() => setEditingBuckets(false)}
+          buckets={buckets}
+        />
+      )}
       <ConfirmDialog
         open={resetOpen}
         onClose={() => setResetOpen(false)}

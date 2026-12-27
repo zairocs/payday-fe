@@ -1,17 +1,46 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Pencil, Trash2 } from 'lucide-react';
 import { calculateSafeToSpendMinor, formatMoney, type Expense } from '@/domain';
 import { apiClient } from '@/lib/api/client';
+import { refreshBudget } from '@/lib/api/refreshBudget';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/authStore';
-import { DataTable, type Column } from '@/components/ui/DataTable';
-import { Money } from '@/components/ui/Money';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { Panel } from '@/components/ui/Panel';
-import { StatStrip } from '@/components/ui/StatStrip';
-import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
+import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/shared/IconButton';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { DataTable, type Column } from '@/components/shared/DataTable';
+import { Modal } from '@/components/shared/Modal';
+import { Money } from '@/components/shared/Money';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { PageSkeleton } from '@/components/shared/PageSkeleton';
+import { Panel } from '@/components/shared/Panel';
+import { SearchInput } from '@/components/shared/SearchInput';
+import { Select } from '@/components/shared/Select';
+import { StatStrip } from '@/components/shared/StatStrip';
+import { EmptyState, ErrorState } from '@/components/shared/States';
+import { ExpenseForm } from '@/features/expenses/components/ExpenseForm';
+
+const ALL = 'ALL';
 
 export function ExpensesPage() {
   const user = useAuthStore((s) => s.user);
+  const queryClient = useQueryClient();
+  const [search, setSearch] = useState('');
+  const [bucketFilter, setBucketFilter] = useState(ALL);
+  const [editing, setEditing] = useState<Expense | null>(null);
+  const [deleting, setDeleting] = useState<Expense | null>(null);
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => apiClient.deleteExpense(user!.id, id),
+    onSuccess: () => {
+      // Deleting can also mark a bill unpaid, or change a fund or the wait queue.
+      refreshBudget(queryClient, user?.id, 'recurring', 'sinkingFunds', 'waitQueue');
+      toast.success('Expense deleted');
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
   const { data, isError, refetch } = useQuery({
     queryKey: ['dashboard', user?.id],
     queryFn: () => apiClient.getDashboard(user!.id),
@@ -20,13 +49,7 @@ export function ExpensesPage() {
 
   if (isError) return <ErrorState title="Your expenses didn’t load" onRetry={() => refetch()} />;
   if (!data) {
-    return (
-      <div className="space-y-5" role="status" aria-label="Loading expenses">
-        <Skeleton className="h-14" />
-        <Skeleton className="h-20" />
-        <Skeleton className="h-64" />
-      </div>
-    );
+    return <PageSkeleton label="Loading expenses" action={false} stats={3} toolbar rows={5} />;
   }
 
   const { activeMonth, allocations, buckets, expenses } = data;
@@ -52,6 +75,32 @@ export function ExpensesPage() {
     </span>
   );
 
+  const query = search.trim().toLowerCase();
+  const shown = expenses.filter(
+    (e) =>
+      (bucketFilter === ALL || e.bucketId === bucketFilter) &&
+      title(e).toLowerCase().includes(query),
+  );
+
+  const actions = (e: Expense) =>
+    e.relatedLoanId ? (
+      <Button asChild variant="ghost" size="sm">
+        <Link to="/loans">See loans</Link>
+      </Button>
+    ) : (
+      <div className="flex justify-end gap-1">
+        {!e.relatedFundId && (
+          <IconButton label={`Edit ${title(e)}`} onClick={() => setEditing(e)} icon={Pencil} />
+        )}
+        <IconButton
+          variant="ghost-destructive"
+          label={`Delete ${title(e)}`}
+          onClick={() => setDeleting(e)}
+          icon={Trash2}
+        />
+      </div>
+    );
+
   const columns: Column<Expense>[] = [
     {
       header: 'Date',
@@ -61,6 +110,12 @@ export function ExpensesPage() {
     { header: 'Note', className: 'break-words font-medium', cell: title },
     { header: 'Bucket', className: 'w-[24%]', cell: bucket },
     { header: 'Amount', numeric: true, cell: amount },
+    {
+      header: 'Actions',
+      hideHeader: true,
+      className: 'w-px whitespace-nowrap pl-4 text-right',
+      cell: actions,
+    },
   ];
 
   return (
@@ -90,17 +145,60 @@ export function ExpensesPage() {
         />
       )}
 
-      <Panel title="All expenses">
+      <Panel
+        title="All expenses"
+        action={
+          expenses.length > 0 && (
+            <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+              <Select
+                aria-label="Bucket"
+                className="sm:w-44 lg:h-10"
+                options={[
+                  { value: ALL, label: 'All buckets' },
+                  ...buckets.map((b) => ({ value: b.id, label: b.name })),
+                ]}
+                value={bucketFilter}
+                onChange={setBucketFilter}
+                onClear={bucketFilter === ALL ? undefined : () => setBucketFilter(ALL)}
+                clearLabel="Clear bucket"
+              />
+              <SearchInput
+                label="Search expenses"
+                placeholder="Search by note"
+                value={search}
+                onChange={setSearch}
+              />
+            </div>
+          )
+        }
+      >
         {expenses.length === 0 ? (
           <EmptyState
             title="No expenses yet"
             description="Expenses you add this month will show here, newest first."
           />
+        ) : shown.length === 0 ? (
+          <EmptyState
+            title="No expenses match"
+            description="Try another note, or show every bucket."
+            action={
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearch('');
+                  setBucketFilter(ALL);
+                }}
+              >
+                Show all expenses
+              </Button>
+            }
+          />
         ) : (
           <DataTable
+            key={`${bucketFilter} ${query}`}
             label="Expenses"
             columns={columns}
-            rows={expenses}
+            rows={shown}
             rowKey={(e) => e.id}
             card={(e) => (
               <div className="flex items-start justify-between gap-4">
@@ -110,12 +208,37 @@ export function ExpensesPage() {
                     {bucket(e)}, {date(e)}
                   </p>
                 </div>
-                <span className="money shrink-0">{amount(e)}</span>
+                <div className="shrink-0 text-right">
+                  <span className="money">{amount(e)}</span>
+                  <div className="-mr-3 mt-1">{actions(e)}</div>
+                </div>
               </div>
             )}
           />
         )}
       </Panel>
+
+      <Modal open={editing !== null} onClose={() => setEditing(null)} title="Edit expense">
+        {editing && <ExpenseForm expense={editing} onDone={() => setEditing(null)} />}
+      </Modal>
+      <ConfirmDialog
+        open={deleting !== null}
+        onClose={() => setDeleting(null)}
+        title={`Delete ${deleting ? title(deleting) : 'expense'}?`}
+        description={deleting ? deleteEffect(deleting) : ''}
+        confirmLabel="Delete expense"
+        destructive
+        onConfirm={() => deleting && deleteMutation.mutate(deleting.id)}
+      />
     </div>
   );
+}
+
+/** Says what else changes, since some expenses were logged from another screen. */
+function deleteEffect(expense: Expense): string {
+  const back = 'The amount goes back into its bucket';
+  if (expense.relatedRecurringId) return `${back}, and the bill is marked as not paid.`;
+  if (expense.relatedWaitItemId) return `${back}, and the item returns to your wait queue.`;
+  if (expense.relatedFundId) return `${back}, and comes out of the sinking fund.`;
+  return `${back}. This can’t be undone.`;
 }

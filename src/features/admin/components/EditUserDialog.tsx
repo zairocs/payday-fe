@@ -7,9 +7,9 @@ import type { User } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { emailField, personNameField } from '@/lib/validation';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { TextField } from '@/components/ui/Field';
-import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/button';
+import { TextField } from '@/components/shared/Field';
+import { Modal } from '@/components/shared/Modal';
 import { refreshAdminData } from '@/features/admin/refresh';
 
 const schema = z.object({ name: personNameField, email: emailField });

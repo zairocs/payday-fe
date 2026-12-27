@@ -5,12 +5,13 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { LoanDirection, parseMajorToMinor, type Bucket } from '@/domain';
 import { apiClient } from '@/lib/api/client';
+import { refreshBudget } from '@/lib/api/refreshBudget';
 import { amountField, bucketField } from '@/lib/validation';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { BucketPicker, Segmented } from '@/components/ui/ChoiceGroup';
-import { MoneyField, TextField } from '@/components/ui/Field';
-import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/button';
+import { BucketPicker, Segmented } from '@/components/shared/ChoiceGroup';
+import { MoneyField, TextField } from '@/components/shared/Field';
+import { Modal } from '@/components/shared/Modal';
 
 const schema = z.object({
   direction: z.nativeEnum(LoanDirection),
@@ -80,8 +81,7 @@ function NewLoanForm({
         note: values.note,
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['loans', user?.id] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard', user?.id] });
+      refreshBudget(queryClient, user?.id, 'loans');
       toast.success('Loan saved');
       onDone();
     },

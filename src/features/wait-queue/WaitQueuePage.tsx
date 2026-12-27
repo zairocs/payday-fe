@@ -6,25 +6,24 @@ import {
   WaitItemStatus,
   calculateSavedByWaitingMinor,
   formatMoney,
-  getWaitDaysRemaining,
   isWaitPeriodComplete,
   type WaitItem,
 } from '@/domain';
 import { apiClient } from '@/lib/api/client';
+import { refreshBudget } from '@/lib/api/refreshBudget';
 import { formatDate } from '@/lib/date';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { DataTable, type Column } from '@/components/ui/DataTable';
-import { Money } from '@/components/ui/Money';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { PageSkeleton } from '@/components/ui/PageSkeleton';
-import { Pagination } from '@/components/ui/Pagination';
-import { Panel } from '@/components/ui/Panel';
-import { StatStrip } from '@/components/ui/StatStrip';
-import { EmptyState, ErrorState } from '@/components/ui/States';
-import { StatusBadge } from '@/components/ui/StatusBadge';
-import { usePagination } from '@/components/ui/usePagination';
+import { Button } from '@/components/ui/button';
+import { DataTable, type Column } from '@/components/shared/DataTable';
+import { Money } from '@/components/shared/Money';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { PageSkeleton } from '@/components/shared/PageSkeleton';
+import { Pagination } from '@/components/shared/Pagination';
+import { Panel } from '@/components/shared/Panel';
+import { StatStrip } from '@/components/shared/StatStrip';
+import { EmptyState, ErrorState } from '@/components/shared/States';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { usePagination } from '@/components/shared/usePagination';
 import { NewItemDialog } from '@/features/wait-queue/components/NewItemDialog';
 import { WaitTracker } from '@/features/wait-queue/components/WaitTracker';
 
@@ -32,7 +31,6 @@ export function WaitQueuePage() {
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
-  const [buyingEarly, setBuyingEarly] = useState<WaitItem | null>(null);
 
   const {
     data: items,
@@ -43,7 +41,7 @@ export function WaitQueuePage() {
     queryFn: () => apiClient.listWaitItems(user!.id),
     enabled: Boolean(user),
   });
-  const { data: buckets = [] } = useQuery({
+  const { data: buckets = [], isPending: bucketsLoading } = useQuery({
     queryKey: ['buckets', user?.id],
     queryFn: () => apiClient.getBuckets(user!.id),
     enabled: Boolean(user),
@@ -53,9 +51,7 @@ export function WaitQueuePage() {
     mutationFn: ({ item, action }: { item: WaitItem; action: 'BUY' | 'DROP' }) =>
       apiClient.resolveWaitItem(user!.id, item.id, action),
     onSuccess: (_data, { item, action }) => {
-      queryClient.invalidateQueries({ queryKey: ['waitQueue', user?.id] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard', user?.id] });
-      queryClient.invalidateQueries({ queryKey: ['reports', user?.id] });
+      refreshBudget(queryClient, user?.id, 'waitQueue');
       toast.success(
         action === 'BUY'
           ? `${item.name} bought and added to expenses`
@@ -66,7 +62,8 @@ export function WaitQueuePage() {
   });
 
   if (isError) return <ErrorState title="Your wait queue didn’t load" onRetry={() => refetch()} />;
-  if (!items) return <PageSkeleton label="Loading wait queue" />;
+  if (!items || bucketsLoading)
+    return <PageSkeleton label="Loading wait queue" stats={3} rows={3} />;
 
   const currency = items[0]?.currency ?? user?.currency ?? 'PKR';
   const locale = user?.locale ?? 'en-US';
@@ -84,15 +81,11 @@ export function WaitQueuePage() {
     <span className="money font-semibold">{money(item.priceMinor)}</span>
   );
 
-  function buy(item: WaitItem) {
-    if (isWaitPeriodComplete(item.waitUntil)) resolveMutation.mutate({ item, action: 'BUY' });
-    else setBuyingEarly(item);
-  }
-
+  // Buying unlocks when the wait is over. Dropping is always possible.
   const actions = (item: WaitItem) => (
     <div className="flex gap-2">
       <Button
-        variant="soft"
+        variant="outline"
         size="sm"
         className="flex-1 md:flex-none"
         aria-label={`Drop ${item.name}`}
@@ -102,12 +95,12 @@ export function WaitQueuePage() {
         Drop it
       </Button>
       <Button
-        variant={isWaitPeriodComplete(item.waitUntil) ? 'primary' : 'ghost'}
+        variant={isWaitPeriodComplete(item.waitUntil) ? 'default' : 'outline'}
         size="sm"
         className="flex-1 md:flex-none"
         aria-label={`Buy ${item.name}`}
-        disabled={resolveMutation.isPending}
-        onClick={() => buy(item)}
+        disabled={resolveMutation.isPending || !isWaitPeriodComplete(item.waitUntil)}
+        onClick={() => resolveMutation.mutate({ item, action: 'BUY' })}
       >
         Buy
       </Button>
@@ -225,20 +218,6 @@ export function WaitQueuePage() {
         buckets={buckets}
         currency={currency}
       />
-      <ConfirmDialog
-        open={buyingEarly !== null}
-        onClose={() => setBuyingEarly(null)}
-        title={`Buy ${buyingEarly?.name ?? 'it'} early?`}
-        description={
-          buyingEarly
-            ? `The wait has ${daysText(getWaitDaysRemaining(buyingEarly.waitUntil))} left. Buying now takes ${money(buyingEarly.priceMinor)} out of ${bucketName(buyingEarly)}.`
-            : ''
-        }
-        confirmLabel="Buy now"
-        onConfirm={() =>
-          buyingEarly && resolveMutation.mutate({ item: buyingEarly, action: 'BUY' })
-        }
-      />
     </div>
   );
 }
@@ -277,8 +256,4 @@ function DecidedList({ items, locale }: { items: WaitItem[]; locale: string }) {
       <Pagination {...pagination} label="Decided items" compact />
     </>
   );
-}
-
-function daysText(days: number): string {
-  return `${days} ${days === 1 ? 'day' : 'days'}`;
 }

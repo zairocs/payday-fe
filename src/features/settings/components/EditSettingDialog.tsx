@@ -1,8 +1,8 @@
 import { useForm, type UseFormRegisterReturn } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Button } from '@/components/ui/Button';
-import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/button';
+import { Modal } from '@/components/shared/Modal';
 
 interface EditFormProps {
   field: z.ZodType<string, z.ZodTypeDef, string>;

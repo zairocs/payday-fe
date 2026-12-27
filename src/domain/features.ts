@@ -3,13 +3,14 @@ import { Loan, RecurringExpense, SinkingFund, WaitItem } from './types';
 
 export const WAIT_QUEUE_DAYS = 7;
 
+/** The YYYY-MM month on this device, so months roll over at the user's own midnight. */
 export function getMonthKey(date: Date): string {
-  const y = date.getUTCFullYear();
-  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
   return `${y}-${m}`;
 }
 
-/** Recurring expense is due when active, dayOfMonth <= today's UTC day, and not yet logged this month. */
+/** Recurring expense is due when active, dayOfMonth <= today's day, and not yet logged this month. */
 export function isRecurringDue(
   item: Pick<RecurringExpense, 'dayOfMonth' | 'lastLoggedMonthKey' | 'isActive' | 'deletedAt'>,
   now: Date = new Date(),
@@ -17,7 +18,7 @@ export function isRecurringDue(
   if (!item.isActive || item.deletedAt !== null) return false;
   const currentMonthKey = getMonthKey(now);
   if (item.lastLoggedMonthKey === currentMonthKey) return false;
-  return now.getUTCDate() >= item.dayOfMonth;
+  return now.getDate() >= item.dayOfMonth;
 }
 
 export function getDueRecurringExpenses(
@@ -49,16 +50,20 @@ export function calculateSavedByWaitingMinor(
     .reduce((sum, item) => sum + item.priceMinor, 0);
 }
 
-/** Months between now and dueMonth (YYYY-MM), minimum 1. */
-export function getMonthsLeft(dueMonth: string, now: Date = new Date()): number {
+/** Whole calendar months from now to dueMonth (YYYY-MM). Zero this month, negative once it has passed. */
+export function getMonthsUntil(dueMonth: string, now: Date = new Date()): number {
   const [yearStr, monthStr] = dueMonth.split('-');
   const dueYear = Number(yearStr);
   const dueMonthNum = Number(monthStr);
   if (!Number.isFinite(dueYear) || !Number.isFinite(dueMonthNum)) {
-    return 1;
+    return 0;
   }
-  const diff = (dueYear - now.getUTCFullYear()) * 12 + (dueMonthNum - (now.getUTCMonth() + 1));
-  return Math.max(1, diff);
+  return (dueYear - now.getFullYear()) * 12 + (dueMonthNum - (now.getMonth() + 1));
+}
+
+/** Months to spread the remaining savings over, minimum 1. */
+export function getMonthsLeft(dueMonth: string, now: Date = new Date()): number {
+  return Math.max(1, getMonthsUntil(dueMonth, now));
 }
 
 type FundProgress = Pick<

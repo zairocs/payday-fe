@@ -7,9 +7,9 @@ import { RoleKey, RoleKeySchema } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { emailField, personNameField } from '@/lib/validation';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { SelectField, TextField } from '@/components/ui/Field';
-import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/button';
+import { SelectField, TextField } from '@/components/shared/Field';
+import { Modal } from '@/components/shared/Modal';
 import { ROLE_LABELS, toOptions } from '@/features/admin/labels';
 
 const schema = z.object({

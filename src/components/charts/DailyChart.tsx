@@ -1,19 +1,31 @@
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { formatMoney } from '@/domain';
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart';
+import { formatMoney, minorToMajor } from '@/domain';
 import { formatDate } from '@/lib/date';
+
+const CONFIG = {
+  amount: { label: 'Spent', color: 'hsl(var(--primary))' },
+} satisfies ChartConfig;
 
 interface DailyChartProps {
   days: Array<{ day: string; amountMinor: number }>;
   currency: string;
   locale: string;
+  /** Set to month when each bar is a whole month. */
+  unit?: 'day' | 'month';
 }
 
-/** Spend per day as bars. Fills its parent's height. */
-export function DailyChart({ days, currency, locale }: DailyChartProps) {
-  const data = days.map((d) => ({ ...d, amount: d.amountMinor / 100 }));
-  const shortDate = (day: string) => formatDate(day, locale, { day: 'numeric', month: 'short' });
+/** Spend per day or month as bars. Fills its parent's height. */
+export function DailyChart({ days, currency, locale, unit = 'day' }: DailyChartProps) {
+  const data = days.map((d) => ({ ...d, amount: minorToMajor(d.amountMinor, currency) }));
+  const shortDate = (day: string) =>
+    formatDate(
+      day,
+      locale,
+      unit === 'month' ? { month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' },
+    );
   return (
-    <ResponsiveContainer width="100%" height="100%">
+    <ChartContainer config={CONFIG} className="aspect-auto h-full w-full">
       <BarChart data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
         <XAxis
@@ -33,7 +45,7 @@ export function DailyChart({ days, currency, locale }: DailyChartProps) {
           axisLine={false}
           tickLine={false}
         />
-        <Tooltip
+        <ChartTooltip
           cursor={{ fill: 'hsl(var(--muted))' }}
           content={({ active, payload }) => {
             const point = payload?.[0]?.payload as (typeof data)[number] | undefined;
@@ -50,12 +62,12 @@ export function DailyChart({ days, currency, locale }: DailyChartProps) {
         />
         <Bar
           dataKey="amount"
-          fill="hsl(var(--primary))"
+          fill="var(--color-amount)"
           radius={[4, 4, 0, 0]}
           maxBarSize={20}
           isAnimationActive={false}
         />
       </BarChart>
-    </ResponsiveContainer>
+    </ChartContainer>
   );
 }

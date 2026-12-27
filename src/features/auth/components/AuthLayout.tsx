@@ -1,3 +1,4 @@
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Link } from 'react-router-dom';
 import { CircleAlert } from 'lucide-react';
 import { Logo } from '@/components/Logo';
@@ -59,12 +60,9 @@ export function AuthLink({ to, children }: { to: string; children: React.ReactNo
 export function FormError({ children }: { children?: string }) {
   if (!children) return null;
   return (
-    <div
-      role="alert"
-      className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-sm"
-    >
-      <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
-      <span className="min-w-0 break-words">{children}</span>
-    </div>
+    <Alert variant="destructive" className="bg-destructive/10">
+      <CircleAlert className="h-4 w-4" aria-hidden="true" />
+      <AlertDescription className="break-words text-foreground">{children}</AlertDescription>
+    </Alert>
   );
 }

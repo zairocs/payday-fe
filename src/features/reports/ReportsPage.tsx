@@ -2,19 +2,37 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { formatMoney } from '@/domain';
 import { apiClient } from '@/lib/api/client';
+import { formatDate } from '@/lib/date';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/authStore';
 import { DailyChart } from '@/components/charts/DailyChart';
-import { PlainTable, type Column } from '@/components/ui/DataTable';
-import { SelectField } from '@/components/ui/Field';
-import { Meter } from '@/components/ui/Meter';
-import { Money } from '@/components/ui/Money';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { PageSkeleton } from '@/components/ui/PageSkeleton';
-import { Panel } from '@/components/ui/Panel';
-import { StatStrip } from '@/components/ui/StatStrip';
-import { EmptyState, ErrorState } from '@/components/ui/States';
-import { dailySpending, summariseBuckets, type BucketSummary } from '@/features/dashboard/summary';
+import { PlainTable, type Column } from '@/components/shared/DataTable';
+import { SelectField } from '@/components/shared/Field';
+import { Meter } from '@/components/shared/Meter';
+import { Money } from '@/components/shared/Money';
+import { PageHeader } from '@/components/shared/PageHeader';
+import {
+  ChartSkeleton,
+  HeaderSkeleton,
+  PanelSkeleton,
+  SkeletonPage,
+  StatStripSkeleton,
+} from '@/components/shared/PageSkeleton';
+import { Panel } from '@/components/shared/Panel';
+import { StatStrip } from '@/components/shared/StatStrip';
+import { EmptyState, ErrorState } from '@/components/shared/States';
+import {
+  combineBuckets,
+  dailySpending,
+  daysSince,
+  monthlySpending,
+  summariseBuckets,
+  type BucketSummary,
+} from '@/features/dashboard/summary';
+
+const ALL_TIME = 'ALL';
+/** Past this many days, All time shows a bar for each month instead of each day. */
+const MAX_DAY_BARS = 62;
 
 export function ReportsPage() {
   const user = useAuthStore((s) => s.user);
@@ -26,7 +44,20 @@ export function ReportsPage() {
   });
 
   if (isError) return <ErrorState title="Your reports didn’t load" onRetry={() => refetch()} />;
-  if (!data) return <PageSkeleton label="Loading reports" />;
+  if (!data)
+    return (
+      <SkeletonPage label="Loading reports">
+        <HeaderSkeleton />
+        <StatStripSkeleton count={4} />
+        <div className="grid gap-4 md:gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <PanelSkeleton>
+            <ChartSkeleton />
+          </PanelSkeleton>
+          <PanelSkeleton rows={3} />
+        </div>
+        <PanelSkeleton rows={6} />
+      </SkeletonPage>
+    );
 
   const months = [...data.budgetMonths].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   const month = months.find((m) => m.id === monthId) ?? months.find((m) => m.isActive) ?? months[0];
@@ -48,20 +79,41 @@ export function ReportsPage() {
   const locale = user?.locale ?? 'en-US';
   const { currency } = month;
   const money = (minor: number) => formatMoney(minor, currency, locale);
-  const expenses = data.expenses.filter((e) => e.budgetMonthId === month.id);
-  const buckets = summariseBuckets(
-    data.allocations.filter((a) => a.budgetMonthId === month.id),
-    expenses,
+  const allTime = monthId === ALL_TIME;
+  const shownMonths = allTime ? months : [month];
+  const firstMonth = shownMonths[shownMonths.length - 1]!;
+  const expenses = data.expenses.filter((e) => shownMonths.some((m) => m.id === e.budgetMonthId));
+  const bucketsByMonth = shownMonths.map((m) =>
+    summariseBuckets(
+      data.allocations.filter((a) => a.budgetMonthId === m.id),
+      expenses.filter((e) => e.budgetMonthId === m.id),
+    ),
   );
-  const spend = buckets.filter((b) => !b.locked);
-  const lockedMinor = buckets.filter((b) => b.locked).reduce((sum, b) => sum + b.allocatedMinor, 0);
+  const buckets = combineBuckets(bucketsByMonth);
+  // Added up month by month, since a bucket can change between spend and locked.
+  const everyMonth = bucketsByMonth.flat();
+  const lockedMinor = everyMonth
+    .filter((b) => b.locked)
+    .reduce((sum, b) => sum + b.allocatedMinor, 0);
+  // Money carried into a later month is already in Set aside there, so it isn't left as well.
+  const carriedMinor = allTime ? months.reduce((sum, m) => sum + (m.carriedOverMinor ?? 0), 0) : 0;
+  const leftMinor =
+    everyMonth.filter((b) => !b.locked).reduce((sum, b) => sum + b.remainingMinor, 0) -
+    carriedMinor;
   // Spending can also come out of locked buckets, so totals and shares cover every bucket.
   const spentFrom = buckets
     .filter((b) => b.spentMinor > 0)
     .sort((a, b) => b.spentMinor - a.spentMinor);
   const spentMinor = buckets.reduce((sum, b) => sum + b.spentMinor, 0);
   const shareTotal = spentFrom.reduce((sum, b) => sum + b.spentMinor, 0);
-  const days = dailySpending(month, expenses, month.endedAt ? new Date(month.endedAt) : undefined);
+  const byMonth = allTime && daysSince(firstMonth.startedAt) > MAX_DAY_BARS;
+  const bars = byMonth
+    ? monthlySpending(firstMonth.startedAt, expenses)
+    : dailySpending(
+        firstMonth,
+        expenses,
+        !allTime && month.endedAt ? new Date(month.endedAt) : undefined,
+      );
 
   const used = (b: BucketSummary) => (b.spentMinor / Math.max(1, b.allocatedMinor)) * 100;
   const over = (b: BucketSummary) => b.remainingMinor < 0;
@@ -95,27 +147,40 @@ export function ReportsPage() {
     <div className="space-y-4 md:space-y-5">
       <PageHeader
         title="Reports"
-        description={`Where your money went in ${month.label}.`}
+        description={
+          allTime
+            ? `Where your money went from ${formatDate(firstMonth.startedAt, locale)} to today.`
+            : `Where your money went in ${month.label}.`
+        }
         action={
-          months.length > 1 && (
-            <div className="w-full sm:w-56">
-              <SelectField
-                label="Month"
-                value={month.id}
-                onChange={setMonthId}
-                options={months.map((m) => ({ value: m.id, label: m.label }))}
-              />
-            </div>
-          )
+          <div className="w-full sm:w-60">
+            <SelectField
+              label="Month"
+              value={allTime ? ALL_TIME : month.id}
+              onChange={setMonthId}
+              onClear={allTime ? undefined : () => setMonthId(ALL_TIME)}
+              clearLabel="Clear month"
+              options={[
+                { value: ALL_TIME, label: 'All time' },
+                ...months.map((m) => ({ value: m.id, label: m.label })),
+              ]}
+            />
+          </div>
         }
       />
 
       <StatStrip
-        label="Month totals"
+        label={allTime ? 'All time totals' : 'Month totals'}
         stats={[
           {
             label: 'Salary',
-            value: <Money amountMinor={month.incomeMinor} currency={currency} locale={locale} />,
+            value: (
+              <Money
+                amountMinor={shownMonths.reduce((sum, m) => sum + m.incomeMinor, 0)}
+                currency={currency}
+                locale={locale}
+              />
+            ),
           },
           {
             label: 'Set aside',
@@ -127,27 +192,26 @@ export function ReportsPage() {
           },
           {
             label: 'Left to spend',
-            value: (
-              <Money
-                amountMinor={spend.reduce((sum, b) => sum + b.remainingMinor, 0)}
-                currency={currency}
-                locale={locale}
-              />
-            ),
+            value: <Money amountMinor={leftMinor} currency={currency} locale={locale} />,
           },
         ]}
       />
 
       <div className="grid gap-4 md:gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <Panel title="Daily spending">
+        <Panel title={byMonth ? 'Monthly spending' : 'Daily spending'}>
           <div className="px-4 pb-5 md:px-5">
             {spentFrom.length === 0 ? (
               <p className="py-14 text-center text-sm text-muted-foreground">
-                Nothing spent this month.
+                {allTime ? 'Nothing spent yet.' : 'Nothing spent this month.'}
               </p>
             ) : (
               <div className="h-64">
-                <DailyChart days={days} currency={currency} locale={locale} />
+                <DailyChart
+                  days={bars}
+                  unit={byMonth ? 'month' : 'day'}
+                  currency={currency}
+                  locale={locale}
+                />
               </div>
             )}
           </div>

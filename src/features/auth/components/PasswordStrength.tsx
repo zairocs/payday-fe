@@ -1,4 +1,4 @@
-import { Meter } from '@/components/ui/Meter';
+import { Meter } from '@/components/shared/Meter';
 
 const LABELS = ['Weak', 'Weak', 'Fair', 'Good', 'Strong'];
 

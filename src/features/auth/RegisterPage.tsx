@@ -6,8 +6,8 @@ import { z } from 'zod';
 import { apiClient } from '@/lib/api/client';
 import { emailField, nameField, newPasswordField } from '@/lib/validation';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { PasswordField, TextField } from '@/components/ui/Field';
+import { Button } from '@/components/ui/button';
+import { PasswordField, TextField } from '@/components/shared/Field';
 import { AuthLayout, AuthLink, FormError } from '@/features/auth/components/AuthLayout';
 import { PasswordStrength } from '@/features/auth/components/PasswordStrength';
 

@@ -31,14 +31,12 @@ beforeEach(() => {
   vi.spyOn(apiClient, 'getBuckets').mockResolvedValue(buckets);
 });
 
-it('asks before buying while the wait is still running', async () => {
+it('keeps Buy locked while the wait is running, but lets it be dropped', async () => {
   const resolve = vi.spyOn(apiClient, 'resolveWaitItem').mockResolvedValue(item);
   show(daysFromNow(2.5));
-  await clickBuy();
-  expect(screen.getByRole('alertdialog')).toHaveTextContent('3 days left');
-  expect(resolve).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole('button', { name: 'Buy now' }));
-  await waitFor(() => expect(resolve).toHaveBeenCalledWith(user.id, item.id, 'BUY'));
+  expect((await screen.findAllByRole('button', { name: `Buy ${item.name}` }))[0]).toBeDisabled();
+  await userEvent.click(screen.getAllByRole('button', { name: `Drop ${item.name}` })[0]!);
+  await waitFor(() => expect(resolve).toHaveBeenCalledWith(user.id, item.id, 'DROP'));
 });
 
 it('buys straight away once the wait is over', async () => {

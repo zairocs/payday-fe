@@ -1,6 +1,6 @@
 import type { RecurringExpense } from '@/domain';
 import { cn } from '@/lib/utils';
-import { Panel } from '@/components/ui/Panel';
+import { Panel } from '@/components/shared/Panel';
 
 interface BillCalendarProps {
   bills: RecurringExpense[];

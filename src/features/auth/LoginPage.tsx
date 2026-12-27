@@ -6,8 +6,8 @@ import { z } from 'zod';
 import { apiClient } from '@/lib/api/client';
 import { emailField } from '@/lib/validation';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { PasswordField, TextField } from '@/components/ui/Field';
+import { Button } from '@/components/ui/button';
+import { PasswordField, TextField } from '@/components/shared/Field';
 import { AuthLayout, AuthLink, FormError } from '@/features/auth/components/AuthLayout';
 
 const schema = z.object({
@@ -82,7 +82,7 @@ export function LoginPage() {
           {DEMO_ACCOUNTS.map((account) => (
             <Button
               key={account.email}
-              variant="secondary"
+              variant="outline"
               aria-pressed={email === account.email}
               className="aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground"
               onClick={() => form.reset({ email: account.email, password: DEMO_PASSWORD })}

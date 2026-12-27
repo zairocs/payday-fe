@@ -8,13 +8,19 @@ import { formatDate } from '@/lib/date';
 import { roundPercent } from '@/lib/split';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/authStore';
-import { Avatar } from '@/components/ui/Avatar';
-import { PlainTable, type Column } from '@/components/ui/DataTable';
-import { Money } from '@/components/ui/Money';
-import { PageSkeleton } from '@/components/ui/PageSkeleton';
-import { Panel } from '@/components/ui/Panel';
-import { StatStrip } from '@/components/ui/StatStrip';
-import { EmptyState, ErrorState } from '@/components/ui/States';
+import { Avatar } from '@/components/shared/Avatar';
+import { Card } from '@/components/ui/card';
+import { PlainTable, type Column } from '@/components/shared/DataTable';
+import { Money } from '@/components/shared/Money';
+import {
+  PanelSkeleton,
+  RowsSkeleton,
+  SkeletonPage,
+  StatStripSkeleton,
+} from '@/components/shared/PageSkeleton';
+import { Panel } from '@/components/shared/Panel';
+import { StatStrip } from '@/components/shared/StatStrip';
+import { EmptyState, ErrorState } from '@/components/shared/States';
 import { AuditTable } from '@/features/admin/components/AuditTable';
 import { BackLink } from '@/features/admin/components/BackLink';
 import { UserActions } from '@/features/admin/components/UserActions';
@@ -38,7 +44,23 @@ export function AdminUserDetailPage() {
   });
 
   if (isError) return <ErrorState title="This user didn’t load" onRetry={() => refetch()} />;
-  if (!data) return <PageSkeleton label="Loading user" />;
+  if (!data)
+    return (
+      <SkeletonPage label="Loading user">
+        <Card>
+          <RowsSkeleton rows={1} />
+        </Card>
+        <StatStripSkeleton count={4} />
+        <div className="grid items-start gap-4 md:gap-5 xl:grid-cols-12">
+          <div className="min-w-0 space-y-4 md:space-y-5 xl:col-span-8">
+            <PanelSkeleton rows={1} />
+            <PanelSkeleton rows={7} />
+          </div>
+          <PanelSkeleton rows={4} className="xl:col-span-4" />
+        </div>
+        <PanelSkeleton rows={4} />
+      </SkeletonPage>
+    );
 
   const { user, month, buckets, counts, activity } = data;
   const locale = actor?.locale ?? 'en-US';
@@ -89,7 +111,7 @@ export function AdminUserDetailPage() {
   return (
     <div className="space-y-4 md:space-y-5">
       <BackLink to="/admin/users">All users</BackLink>
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-4 md:p-5">
+      <Card className="flex flex-wrap items-center justify-between gap-4 p-4 md:p-5">
         <div className="flex min-w-0 items-center gap-4">
           <Avatar name={user.name} size="lg" />
           <div className="min-w-0">
@@ -98,7 +120,7 @@ export function AdminUserDetailPage() {
           </div>
         </div>
         <UserActions user={user} hideView />
-      </div>
+      </Card>
 
       {month && (
         <StatStrip

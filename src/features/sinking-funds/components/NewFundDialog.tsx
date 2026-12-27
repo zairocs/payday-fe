@@ -13,10 +13,10 @@ import { apiClient } from '@/lib/api/client';
 import { localMonthKey } from '@/lib/date';
 import { amountField, futureMonthField, optionalAmountField } from '@/lib/validation';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { MoneyField, TextField } from '@/components/ui/Field';
-import { Modal } from '@/components/ui/Modal';
-import { MonthField } from '@/components/ui/PickerField';
+import { Button } from '@/components/ui/button';
+import { MoneyField, TextField } from '@/components/shared/Field';
+import { Modal } from '@/components/shared/Modal';
+import { MonthField } from '@/components/shared/PickerField';
 
 const amountOf = (value: string) => Number(value.replace(/,/g, '') || 0);
 

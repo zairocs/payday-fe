@@ -20,7 +20,7 @@ it('filters funds by name, and can show them all again', async () => {
       <SinkingFundsPage />
     </QueryClientProvider>,
   );
-  const search = await screen.findByLabelText('Search');
+  const search = await screen.findByLabelText('Search funds');
   const names = () =>
     within(screen.getByRole('table'))
       .getAllByText(/^(Car insurance|Eid clothes)$/)

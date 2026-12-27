@@ -1,20 +1,21 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Plus, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { UserStatus, type User } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { formatDate } from '@/lib/date';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { PlainTable, type Column } from '@/components/ui/DataTable';
-import { SelectField, TextField } from '@/components/ui/Field';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { PageSkeleton } from '@/components/ui/PageSkeleton';
-import { Pagination } from '@/components/ui/Pagination';
-import { Panel } from '@/components/ui/Panel';
-import { EmptyState, ErrorState } from '@/components/ui/States';
-import { pageCount, usePageState } from '@/components/ui/usePagination';
+import { Button } from '@/components/ui/button';
+import { PlainTable, type Column } from '@/components/shared/DataTable';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { PageSkeleton } from '@/components/shared/PageSkeleton';
+import { Pagination } from '@/components/shared/Pagination';
+import { Panel } from '@/components/shared/Panel';
+import { SearchInput } from '@/components/shared/SearchInput';
+import { Select } from '@/components/shared/Select';
+import { EmptyState, ErrorState } from '@/components/shared/States';
+import { pageCount, usePageState } from '@/components/shared/usePagination';
 import { InviteUserDialog } from '@/features/admin/components/InviteUserDialog';
 import { UserActions } from '@/features/admin/components/UserActions';
 import { UserStatusText } from '@/features/admin/components/UserStatusText';
@@ -44,7 +45,7 @@ export function AdminUsersPage() {
   });
 
   if (isError) return <ErrorState title="Users didn’t load" onRetry={() => refetch()} />;
-  if (!data) return <PageSkeleton label="Loading users" />;
+  if (!data) return <PageSkeleton label="Loading users" toolbar rows={6} />;
 
   // Blocking, deleting or restoring under a filter can empty the last page, so step back to one with rows.
   const lastPage = pageCount(data.total, paging.pageSize);
@@ -93,20 +94,19 @@ export function AdminUsersPage() {
         }
       />
       <Panel>
-        <div className="grid items-end gap-4 p-4 sm:grid-cols-[minmax(0,20rem)_12rem] sm:justify-start md:px-5">
-          <TextField
-            label="Search"
-            type="search"
-            icon={Search}
-            placeholder="Name or email"
+        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:justify-between md:px-5">
+          <SearchInput
+            label="Search users"
+            placeholder="Search name or email"
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
+            onChange={(next) => {
+              setSearch(next);
               paging.setPage(1);
             }}
           />
-          <SelectField
-            label="Status"
+          <Select
+            aria-label="Status"
+            className="sm:w-44 lg:h-10"
             options={STATUS_OPTIONS}
             value={status}
             onChange={(next) => {
@@ -121,7 +121,7 @@ export function AdminUsersPage() {
             description="Try another name or email, or show all statuses."
             action={
               <Button
-                variant="secondary"
+                variant="outline"
                 onClick={() => {
                   setSearch('');
                   setStatus('ALL');

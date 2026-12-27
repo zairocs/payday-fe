@@ -34,25 +34,15 @@
     --warning: 215 22% 36%;
     --warning-foreground: 0 0% 100%; /* #FFFFFF */
     --border: 214 26% 88%;
-    --input: 215 15% 55%;
+    --input: 215 16% 60%;
     --ring: 221 76% 44%;
     --radius: 0.625rem;
     /* The one filled card: safe to spend. */
     --hero: 222 70% 37%;
     /* Glass: top and bottom bars and modals, where content passes behind. */
     --glass-bg: rgb(255 255 255 / 0.8);
-    --glass-bg-strong: rgb(255 255 255 / 0.93);
-    --glass-border: rgb(255 255 255 / 0.9);
     --glass-edge: hsl(214 26% 88%);
     --glass-shadow: 0 8px 28px -12px rgb(15 23 42 / 0.18);
-    /* A lit top edge and a soft blue shadow give the main button some depth. */
-    --shadow-button:
-      inset 0 1px 0 rgb(255 255 255 / 0.22), 0 1px 2px rgb(15 23 42 / 0.24),
-      0 4px 10px -3px hsl(var(--primary) / 0.45);
-    --shadow-button-hover:
-      inset 0 1px 0 rgb(255 255 255 / 0.22), 0 2px 4px rgb(15 23 42 / 0.24),
-      0 8px 18px -4px hsl(var(--primary) / 0.5);
-    --shadow-control: 0 1px 2px rgb(15 23 42 / 0.08);
     --shadow-raised: 0 20px 48px -16px rgb(15 23 42 / 0.32);
   }
 
@@ -86,13 +76,8 @@
     --ring: 214 95% 80%;
     --hero: 222 58% 34%;
     --glass-bg: hsl(221 35% 11.5% / 0.82);
-    --glass-bg-strong: hsl(221 33% 13% / 0.95);
-    --glass-border: rgb(255 255 255 / 0.1);
     --glass-edge: hsl(219 25% 21%);
     --glass-shadow: 0 10px 32px -12px rgb(0 0 0 / 0.6);
-    --shadow-button: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 1px 2px rgb(0 0 0 / 0.5);
-    --shadow-button-hover: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 4px 14px -4px rgb(0 0 0 / 0.7);
-    --shadow-control: 0 1px 2px rgb(0 0 0 / 0.3);
     --shadow-raised: 0 20px 56px -16px rgb(0 0 0 / 0.8);
   }
 
@@ -165,17 +150,6 @@
     -webkit-backdrop-filter: blur(18px) saturate(1.4);
   }
 
-  /* Modals hold forms, so they stay close to solid. */
-  .glass-modal {
-    background: var(--glass-bg-strong);
-    border: 1px solid var(--glass-border);
-    box-shadow:
-      0 0 0 1px var(--glass-edge),
-      var(--shadow-raised);
-    backdrop-filter: blur(24px) saturate(1.4);
-    -webkit-backdrop-filter: blur(24px) saturate(1.4);
-  }
-
   /* Digits share one width everywhere, so amounts line up. */
   .money,
   .figure {
@@ -192,7 +166,6 @@
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --glass-bg: hsl(var(--card));
-    --glass-bg-strong: hsl(var(--popover));
   }
 }
 

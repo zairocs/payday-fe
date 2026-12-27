@@ -7,11 +7,11 @@ import { minorToMajor, parseMajorToMinor, type Bucket, type RecurringExpense } f
 import { apiClient } from '@/lib/api/client';
 import { amountField, bucketField, wholeNumberField } from '@/lib/validation';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { BucketPicker } from '@/components/ui/ChoiceGroup';
-import { MoneyField, TextField } from '@/components/ui/Field';
-import { Modal } from '@/components/ui/Modal';
-import { DayOfMonthField } from '@/components/ui/PickerField';
+import { Button } from '@/components/ui/button';
+import { BucketPicker } from '@/components/shared/ChoiceGroup';
+import { MoneyField, TextField } from '@/components/shared/Field';
+import { Modal } from '@/components/shared/Modal';
+import { DayOfMonthField } from '@/components/shared/PickerField';
 
 const schema = z.object({
   name: z

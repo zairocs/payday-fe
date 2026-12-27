@@ -2,7 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PermissionKey, can } from '@/domain';
 import { ThemeProvider } from '@/components/ThemeProvider';
-import { Toaster } from '@/components/ui/Toaster';
+import { Toaster } from '@/components/ui/sonner';
 import { AppLayout } from '@/components/AppLayout';
 import { useAuthStore } from '@/store/authStore';
 import { LoginPage } from '@/features/auth/LoginPage';
@@ -32,10 +32,24 @@ const queryClient = new QueryClient({
   },
 });
 
-function RequireAuth({ children }: { children: React.ReactNode }) {
+/**
+ * Setup runs once, before anything else. Running it again would replace the buckets that past
+ * expenses belong to.
+ */
+export function RequireAuth({
+  children,
+  setup = false,
+}: {
+  children: React.ReactNode;
+  /** For the setup page itself. */
+  setup?: boolean;
+}) {
   const user = useAuthStore((s) => s.user);
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+  if (user.onboardingCompleted === setup) {
+    return <Navigate to={setup ? '/' : '/onboarding'} replace />;
   }
   return <>{children}</>;
 }
@@ -67,7 +81,7 @@ export function App() {
             <Route
               path="/onboarding"
               element={
-                <RequireAuth>
+                <RequireAuth setup>
                   <OnboardingPage />
                 </RequireAuth>
               }

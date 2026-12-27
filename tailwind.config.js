@@ -65,9 +65,6 @@ export default {
         },
       },
       boxShadow: {
-        button: 'var(--shadow-button)',
-        'button-hover': 'var(--shadow-button-hover)',
-        control: 'var(--shadow-control)',
         raised: 'var(--shadow-raised)',
       },
       borderRadius: {

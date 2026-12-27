@@ -7,10 +7,10 @@ import { BucketType, parseMajorToMinor, type Bucket } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { amountField, bucketField } from '@/lib/validation';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { BucketPicker } from '@/components/ui/ChoiceGroup';
-import { MoneyField, TextField } from '@/components/ui/Field';
-import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/button';
+import { BucketPicker } from '@/components/shared/ChoiceGroup';
+import { MoneyField, TextField } from '@/components/shared/Field';
+import { Modal } from '@/components/shared/Modal';
 
 const schema = z.object({
   name: z

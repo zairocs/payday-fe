@@ -6,9 +6,15 @@ import { Ban, ChevronDown, CircleCheck, Eye, Pencil, RotateCcw, Trash2 } from 'l
 import { PermissionKey, UserStatus, can, type User } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/Menu';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { MenuItem } from '@/components/shared/MenuItem';
 import { EditUserDialog } from '@/features/admin/components/EditUserDialog';
 import { refreshAdminData } from '@/features/admin/refresh';
 
@@ -57,14 +63,14 @@ export function UserActions({ user, hideView }: UserActionsProps) {
 
   return (
     <>
-      <Menu>
-        <MenuTrigger asChild>
-          <Button variant="secondary" size="sm" aria-label={`Actions for ${user.name}`}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm" aria-label={`Actions for ${user.name}`}>
             Actions
             <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           </Button>
-        </MenuTrigger>
-        <MenuContent align="end">
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
           {!hideView && (
             <MenuItem
               icon={Eye}
@@ -92,7 +98,7 @@ export function UserActions({ user, hideView }: UserActionsProps) {
           )}
           {canDelete && (
             <>
-              <MenuSeparator />
+              <DropdownMenuSeparator />
               <MenuItem
                 icon={Trash2}
                 label="Delete"
@@ -101,8 +107,8 @@ export function UserActions({ user, hideView }: UserActionsProps) {
               />
             </>
           )}
-        </MenuContent>
-      </Menu>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <EditUserDialog open={dialog === 'edit'} onClose={() => setDialog(null)} user={user} />
       <ConfirmDialog
         open={dialog === 'block'}

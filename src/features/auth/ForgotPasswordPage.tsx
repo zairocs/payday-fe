@@ -5,8 +5,8 @@ import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { apiClient } from '@/lib/api/client';
 import { emailField } from '@/lib/validation';
-import { Button } from '@/components/ui/Button';
-import { TextField } from '@/components/ui/Field';
+import { Button } from '@/components/ui/button';
+import { TextField } from '@/components/shared/Field';
 import { AuthLayout, AuthLink, FormError } from '@/features/auth/components/AuthLayout';
 
 const schema = z.object({ email: emailField });

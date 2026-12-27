@@ -10,10 +10,11 @@ import { getNavGroups, type NavGroup } from '@/components/navigation';
 import { AccountMenu, Person } from '@/components/AccountMenu';
 import { Logo } from '@/components/Logo';
 import { QuickAddSheet } from '@/components/QuickAddSheet';
-import { Avatar } from '@/components/ui/Avatar';
-import { Button, IconButton } from '@/components/ui/Button';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { Modal } from '@/components/ui/Modal';
+import { Avatar } from '@/components/shared/Avatar';
+import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/shared/IconButton';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { Modal } from '@/components/shared/Modal';
 
 function NavLinks({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () => void }) {
   return (
@@ -131,12 +132,12 @@ export function AppLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-16 items-center border-b glass-bar px-4 md:px-6">
-          <Link to="/" className="flex rounded-lg lg:hidden" aria-label="Paydrop dashboard">
+          <Link to="/" className="flex rounded-lg py-1.5 lg:hidden" aria-label="Paydrop dashboard">
             <Logo />
           </Link>
           <Button
-            size="sm"
-            className="ml-auto hidden h-10 lg:inline-flex"
+            variant="outline"
+            className="ml-auto hidden lg:inline-flex"
             onClick={() => setQuickAddOpen(true)}
             icon={Plus}
           >
@@ -161,7 +162,7 @@ export function AppLayout() {
           <TabLink to="/expenses" label="Expenses" icon={Receipt} />
           <div className="flex flex-1 justify-center">
             <IconButton
-              variant="primary"
+              variant="default"
               size="icon-lg"
               icon={Plus}
               label="Add expense"
@@ -196,7 +197,7 @@ export function AppLayout() {
             </div>
           )}
           <Button
-            variant="secondary"
+            variant="outline"
             size="sm"
             onClick={() => {
               setMenuOpen(false);

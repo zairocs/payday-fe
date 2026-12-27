@@ -3,9 +3,15 @@ import { ChevronsUpDown, LogOut, Moon, Settings, Sun } from 'lucide-react';
 import type { User } from '@/domain';
 import { shortName } from '@/lib/person';
 import { cn } from '@/lib/utils';
-import { Avatar } from '@/components/ui/Avatar';
-import { Button } from '@/components/ui/Button';
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/Menu';
+import { Avatar } from '@/components/shared/Avatar';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { MenuItem } from '@/components/shared/MenuItem';
 
 interface AccountMenuProps {
   user: User;
@@ -19,8 +25,8 @@ export function AccountMenu({ user, isDark, onToggleTheme, onSignOut }: AccountM
   const navigate = useNavigate();
   const inSettings = useLocation().pathname === '/settings';
   return (
-    <Menu>
-      <MenuTrigger asChild>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
         <Button
           variant="bare"
           size="none"
@@ -34,8 +40,8 @@ export function AccountMenu({ user, isDark, onToggleTheme, onSignOut }: AccountM
           <Person user={user} />
           <ChevronsUpDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
         </Button>
-      </MenuTrigger>
-      <MenuContent
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
         side="top"
         align="start"
         className="w-[var(--radix-dropdown-menu-trigger-width)] data-[state=open]:slide-in-from-bottom-1"
@@ -46,10 +52,10 @@ export function AccountMenu({ user, isDark, onToggleTheme, onSignOut }: AccountM
           label={isDark ? 'Use light theme' : 'Use dark theme'}
           onSelect={onToggleTheme}
         />
-        <MenuSeparator />
+        <DropdownMenuSeparator />
         <MenuItem icon={LogOut} label="Sign out" onSelect={onSignOut} />
-      </MenuContent>
-    </Menu>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

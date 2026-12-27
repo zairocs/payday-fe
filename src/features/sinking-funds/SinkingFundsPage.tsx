@@ -1,31 +1,32 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, Search, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import {
   calculateSinkingFundMonthlyNeedMinor,
   formatMoney,
-  getMonthKey,
-  getMonthsLeft,
+  getMonthsUntil,
   getSinkingFundDueThisMonthMinor,
   getTotalSinkingMonthlyNeedMinor,
   type SinkingFund,
 } from '@/domain';
 import { apiClient } from '@/lib/api/client';
+import { refreshBudget } from '@/lib/api/refreshBudget';
 import { formatMonth } from '@/lib/date';
 import { useAuthStore } from '@/store/authStore';
-import { Button, IconButton } from '@/components/ui/Button';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { DataTable, type Column } from '@/components/ui/DataTable';
-import { TextField } from '@/components/ui/Field';
-import { Meter } from '@/components/ui/Meter';
-import { Money } from '@/components/ui/Money';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { PageSkeleton } from '@/components/ui/PageSkeleton';
-import { Panel } from '@/components/ui/Panel';
-import { StatStrip } from '@/components/ui/StatStrip';
-import { EmptyState, ErrorState } from '@/components/ui/States';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/shared/IconButton';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { DataTable, type Column } from '@/components/shared/DataTable';
+import { Meter } from '@/components/shared/Meter';
+import { Money } from '@/components/shared/Money';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { PageSkeleton } from '@/components/shared/PageSkeleton';
+import { Panel } from '@/components/shared/Panel';
+import { SearchInput } from '@/components/shared/SearchInput';
+import { StatStrip } from '@/components/shared/StatStrip';
+import { EmptyState, ErrorState } from '@/components/shared/States';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { NewFundDialog } from '@/features/sinking-funds/components/NewFundDialog';
 
 export function SinkingFundsPage() {
@@ -44,39 +45,40 @@ export function SinkingFundsPage() {
     queryFn: () => apiClient.listSinkingFunds(user!.id),
     enabled: Boolean(user),
   });
-  const { data: buckets = [] } = useQuery({
+  const { data: buckets = [], isPending: bucketsLoading } = useQuery({
     queryKey: ['buckets', user?.id],
     queryFn: () => apiClient.getBuckets(user!.id),
     enabled: Boolean(user),
   });
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['sinkingFunds', user?.id] });
   const contributeMutation = useMutation({
     mutationFn: (fund: SinkingFund) =>
       apiClient.addSinkingContribution(user!.id, fund.id, getSinkingFundDueThisMonthMinor(fund)),
     onSuccess: (_data, fund) => {
-      refresh();
-      toast.success(`This month’s amount added to ${fund.name}`);
+      refreshBudget(queryClient, user?.id, 'sinkingFunds');
+      toast.success(`${money(getSinkingFundDueThisMonthMinor(fund))} added to ${fund.name}`);
     },
     onError: (err: Error) => toast.error(err.message),
   });
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiClient.deleteSinkingFund(user!.id, id),
     onSuccess: () => {
-      refresh();
+      queryClient.invalidateQueries({ queryKey: ['sinkingFunds', user?.id] });
       toast.success('Sinking fund deleted');
     },
     onError: (err: Error) => toast.error(err.message),
   });
 
+  const currency = funds?.[0]?.currency ?? user?.currency ?? 'PKR';
+  const locale = user?.locale ?? 'en-US';
+  const money = (minor: number) => formatMoney(minor, currency, locale);
+
   if (isError) {
     return <ErrorState title="Your sinking funds didn’t load" onRetry={() => refetch()} />;
   }
-  if (!funds) return <PageSkeleton label="Loading sinking funds" />;
+  if (!funds || bucketsLoading)
+    return <PageSkeleton label="Loading sinking funds" stats={3} toolbar rows={4} />;
 
-  const currency = funds[0]?.currency ?? user?.currency ?? 'PKR';
-  const locale = user?.locale ?? 'en-US';
-  const money = (minor: number) => formatMoney(minor, currency, locale);
   const query = search.trim().toLowerCase();
   const shown = funds
     .filter((fund) => fund.name.toLowerCase().includes(query))
@@ -85,15 +87,18 @@ export function SinkingFundsPage() {
   const total = (key: 'savedMinor' | 'targetMinor') => funds.reduce((sum, f) => sum + f[key], 0);
 
   const due = (fund: SinkingFund) => {
-    const months = getMonthsLeft(fund.dueMonth);
-    return `${formatMonth(fund.dueMonth, locale)}, ${months} ${months === 1 ? 'month' : 'months'} left`;
+    const month = formatMonth(fund.dueMonth, locale);
+    const months = getMonthsUntil(fund.dueMonth);
+    if (months < 0) return `Was due ${month}`;
+    if (months === 0) return `Due this month, ${month}`;
+    return `Due ${month}, ${months} ${months === 1 ? 'month' : 'months'} left`;
   };
   const progress = (fund: SinkingFund) => {
     const percent = (fund.savedMinor / Math.max(1, fund.targetMinor)) * 100;
     return (
       <>
         <Meter percent={percent} label={`${fund.name}: share saved`} />
-        <p className="mt-1.5 flex justify-between gap-4 text-sm text-muted-foreground">
+        <p className="mt-1.5 flex justify-between gap-3 text-sm text-muted-foreground">
           <span className="money">
             {money(fund.savedMinor)} of {money(fund.targetMinor)}
           </span>
@@ -111,24 +116,23 @@ export function SinkingFundsPage() {
       </span>
     );
   const actions = (fund: SinkingFund) => (
-    <div className="flex items-center justify-end gap-1">
+    <div className="flex items-center justify-end gap-2">
       {!isDone(fund) && getSinkingFundDueThisMonthMinor(fund) === 0 && (
-        <span className="mr-2 flex-1 md:flex-none">
-          <StatusBadge tone="good">
-            Added for {formatMonth(getMonthKey(new Date()), locale)}
-          </StatusBadge>
+        <span className="flex-1 md:flex-none">
+          <StatusBadge tone="good">Added</StatusBadge>
         </span>
       )}
       {getSinkingFundDueThisMonthMinor(fund) > 0 && (
         <Button
-          variant="soft"
+          variant="outline"
           size="sm"
-          className="mr-1 flex-1 md:flex-none"
+          className="flex-1 md:flex-none"
+          aria-label={`Add this month’s ${money(getSinkingFundDueThisMonthMinor(fund))} to ${fund.name}`}
           disabled={contributeMutation.isPending}
           loading={contributeMutation.isPending && contributeMutation.variables.id === fund.id}
           onClick={() => contributeMutation.mutate(fund)}
         >
-          Add this month’s amount
+          Add now
         </Button>
       )}
       <IconButton
@@ -144,13 +148,13 @@ export function SinkingFundsPage() {
     {
       header: 'Fund',
       cell: (fund) => (
-        <>
+        <div className="min-w-44">
           <p className="break-words font-medium">{fund.name}</p>
-          <p className="text-muted-foreground">Due {due(fund)}</p>
-        </>
+          <p className="text-muted-foreground">{due(fund)}</p>
+        </div>
       ),
     },
-    { header: 'Saved', className: 'w-[32%]', cell: progress },
+    { header: 'Saved', className: 'w-[34%]', cell: progress },
     { header: 'Each month', numeric: true, cell: monthly },
     {
       header: 'Actions',
@@ -208,23 +212,23 @@ export function SinkingFundsPage() {
               },
             ]}
           />
-          <Panel title="Your funds">
-            <div className="px-4 pb-4 sm:max-w-sm md:px-5">
-              <TextField
-                label="Search"
-                type="search"
-                icon={Search}
-                placeholder="Fund name"
+          <Panel
+            title="Your funds"
+            action={
+              <SearchInput
+                label="Search funds"
+                placeholder="Search by name"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={setSearch}
               />
-            </div>
+            }
+          >
             {shown.length === 0 ? (
               <EmptyState
                 title="No funds match"
                 description="Try another name."
                 action={
-                  <Button variant="secondary" onClick={() => setSearch('')}>
+                  <Button variant="outline" onClick={() => setSearch('')}>
                     Show all funds
                   </Button>
                 }
@@ -241,7 +245,7 @@ export function SinkingFundsPage() {
                     <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0">
                         <p className="break-words font-semibold">{fund.name}</p>
-                        <p className="text-sm text-muted-foreground">Due {due(fund)}</p>
+                        <p className="text-sm text-muted-foreground">{due(fund)}</p>
                       </div>
                       <div className="shrink-0 text-right">
                         {monthly(fund)}
@@ -270,7 +274,7 @@ export function SinkingFundsPage() {
         open={deleting !== null}
         onClose={() => setDeleting(null)}
         title={`Delete ${deleting?.name ?? 'fund'}?`}
-        description="Its saved amount will no longer be tracked. This can’t be undone."
+        description="Its saved amount will no longer be tracked. Amounts you’ve added stay in your expenses. This can’t be undone."
         confirmLabel="Delete sinking fund"
         destructive
         onConfirm={() => deleting && deleteMutation.mutate(deleting.id)}

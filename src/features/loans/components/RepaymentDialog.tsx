@@ -12,15 +12,21 @@ import {
   type Loan,
 } from '@/domain';
 import { apiClient } from '@/lib/api/client';
-import { createIdempotencyKey } from '@/lib/api/types';
+import { refreshBudget } from '@/lib/api/refreshBudget';
+import { useIdempotencyKey } from '@/lib/api/useIdempotencyKey';
 import { amountField } from '@/lib/validation';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { MoneyField } from '@/components/ui/Field';
-import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/button';
+import { MoneyField } from '@/components/shared/Field';
+import { Modal } from '@/components/shared/Modal';
 
-const schema = z.object({ amount: amountField });
-type FormValues = z.infer<typeof schema>;
+const repaymentSchema = (remainingMinor: number, currency: string, locale?: string) =>
+  z.object({
+    amount: amountField.refine((v) => parseMajorToMinor(v, currency) <= remainingMinor, {
+      message: `Enter ${formatMoney(remainingMinor, currency, locale)} or less, the amount still to repay.`,
+    }),
+  });
+type FormValues = z.infer<ReturnType<typeof repaymentSchema>>;
 
 export function RepaymentDialog({ loan, onClose }: { loan: Loan | null; onClose: () => void }) {
   return (
@@ -44,9 +50,10 @@ export function RepaymentDialog({ loan, onClose }: { loan: Loan | null; onClose:
 function RepaymentForm({ loan, onDone }: { loan: Loan; onDone: () => void }) {
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
+  const keyFor = useIdempotencyKey();
   const remaining = getLoanRemainingMinor(loan);
   const form = useForm<FormValues>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(repaymentSchema(remaining, loan.currency, user?.locale)),
     defaultValues: { amount: minorToMajor(remaining, loan.currency).toFixed(2) },
   });
 
@@ -56,11 +63,10 @@ function RepaymentForm({ loan, onDone }: { loan: Loan; onDone: () => void }) {
         user!.id,
         loan.id,
         parseMajorToMinor(values.amount, loan.currency),
-        createIdempotencyKey(),
+        keyFor(values),
       ),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['loans', user?.id] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard', user?.id] });
+      refreshBudget(queryClient, user?.id, 'loans');
       toast.success('Repayment recorded');
       onDone();
     },

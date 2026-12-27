@@ -1,5 +1,5 @@
-import { PageHeader } from '@/components/ui/PageHeader';
-import { Panel } from '@/components/ui/Panel';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { Panel } from '@/components/shared/Panel';
 
 const SECTIONS = [
   {

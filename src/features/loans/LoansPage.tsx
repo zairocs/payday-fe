@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, Plus, Search } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react';
 import {
   LoanDirection,
   LoanStatus,
@@ -10,19 +10,21 @@ import {
   type Loan,
 } from '@/domain';
 import { apiClient } from '@/lib/api/client';
+import { formatDate } from '@/lib/date';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { Segmented } from '@/components/ui/ChoiceGroup';
-import { DataTable, type Column } from '@/components/ui/DataTable';
-import { Input } from '@/components/ui/Input';
-import { Meter } from '@/components/ui/Meter';
-import { Money } from '@/components/ui/Money';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { Panel } from '@/components/ui/Panel';
-import { StatStrip } from '@/components/ui/StatStrip';
-import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Button } from '@/components/ui/button';
+import { Segmented } from '@/components/shared/ChoiceGroup';
+import { DataTable, type Column } from '@/components/shared/DataTable';
+import { Meter } from '@/components/shared/Meter';
+import { Money } from '@/components/shared/Money';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { PageSkeleton } from '@/components/shared/PageSkeleton';
+import { Panel } from '@/components/shared/Panel';
+import { SearchInput } from '@/components/shared/SearchInput';
+import { StatStrip } from '@/components/shared/StatStrip';
+import { EmptyState, ErrorState } from '@/components/shared/States';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { NewLoanDialog } from '@/features/loans/components/NewLoanDialog';
 import { RepaymentDialog } from '@/features/loans/components/RepaymentDialog';
 
@@ -59,21 +61,15 @@ export function LoansPage() {
     queryFn: () => apiClient.listLoans(user!.id),
     enabled: Boolean(user),
   });
-  const { data: buckets = [] } = useQuery({
+  const { data: buckets = [], isPending: bucketsLoading } = useQuery({
     queryKey: ['buckets', user?.id],
     queryFn: () => apiClient.getBuckets(user!.id),
     enabled: Boolean(user),
   });
 
   if (isError) return <ErrorState title="Your loans didn’t load" onRetry={() => refetch()} />;
-  if (!loans) {
-    return (
-      <div className="space-y-6" role="status" aria-label="Loading loans">
-        <Skeleton className="h-14" />
-        <Skeleton className="h-24" />
-        <Skeleton className="h-64" />
-      </div>
-    );
+  if (!loans || bucketsLoading) {
+    return <PageSkeleton label="Loading loans" stats={4} toolbar rows={3} />;
   }
 
   const currency = loans[0]?.currency ?? user?.currency ?? 'PKR';
@@ -84,17 +80,21 @@ export function LoansPage() {
     {
       header: 'Person',
       cell: (loan) => (
-        <>
+        <div className="min-w-32">
           <p className="break-words font-medium">{loan.person}</p>
           {loan.note && <p className="break-words text-muted-foreground">{loan.note}</p>}
-        </>
+        </div>
       ),
     },
-    { header: 'Type', cell: (loan) => <LoanType loan={loan} /> },
     {
-      header: 'Date',
-      className: 'whitespace-nowrap text-muted-foreground',
-      cell: (loan) => loanDate(loan, locale),
+      header: 'Type',
+      className: 'whitespace-nowrap',
+      cell: (loan) => (
+        <>
+          <LoanType loan={loan} />
+          <p className="text-muted-foreground">{formatDate(loan.createdAt, locale)}</p>
+        </>
+      ),
     },
     {
       header: 'Repaid',
@@ -112,7 +112,7 @@ export function LoansPage() {
       className: 'w-px whitespace-nowrap pl-6 text-right',
       cell: (loan) =>
         loan.status === LoanStatus.OPEN && (
-          <Button variant="soft" size="sm" onClick={() => setRepayLoan(loan)}>
+          <Button variant="outline" size="sm" onClick={() => setRepayLoan(loan)}>
             Record repayment
           </Button>
         ),
@@ -185,7 +185,7 @@ export function LoansPage() {
           />
         ) : (
           <>
-            <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between md:px-5">
               <Segmented
                 label="Show loans"
                 hideLabel
@@ -193,16 +193,12 @@ export function LoansPage() {
                 value={filter}
                 onChange={setFilter}
               />
-              <div className="sm:w-56">
-                <Input
-                  type="search"
-                  icon={Search}
-                  aria-label="Search by person or note"
-                  placeholder="Person or note"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
+              <SearchInput
+                label="Search by person or note"
+                placeholder="Search person or note"
+                value={search}
+                onChange={setSearch}
+              />
             </div>
             {visible.length === 0 ? (
               <EmptyState
@@ -210,7 +206,7 @@ export function LoansPage() {
                 description="Try another name, or show all loans."
                 action={
                   <Button
-                    variant="secondary"
+                    variant="outline"
                     onClick={() => {
                       setFilter('ALL');
                       setSearch('');
@@ -267,14 +263,6 @@ interface LoanCellProps {
   locale: string;
 }
 
-function loanDate(loan: Loan, locale: string): string {
-  return new Date(loan.createdAt).toLocaleDateString(locale, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
 function LoanType({ loan }: { loan: Loan }) {
   const lent = loan.direction === LoanDirection.LENT;
   const Icon = lent ? ArrowUpRight : ArrowDownLeft;
@@ -324,7 +312,7 @@ function LoanCard({ loan, locale, onRepay }: LoanCellProps & { onRepay: () => vo
           {loan.note && <p className="break-words text-sm">{loan.note}</p>}
           <p className="mt-0.5 text-sm text-muted-foreground">
             {loan.direction === LoanDirection.LENT ? 'You lent' : 'You borrowed'},{' '}
-            {loanDate(loan, locale)}
+            {formatDate(loan.createdAt, locale)}
           </p>
         </div>
         <div className="shrink-0 text-right">
@@ -333,7 +321,7 @@ function LoanCard({ loan, locale, onRepay }: LoanCellProps & { onRepay: () => vo
       </div>
       <Repaid loan={loan} locale={locale} />
       {loan.status === LoanStatus.OPEN && (
-        <Button variant="soft" fullWidth onClick={onRepay}>
+        <Button variant="outline" fullWidth onClick={onRepay}>
           Record repayment
         </Button>
       )}

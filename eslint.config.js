@@ -23,6 +23,11 @@ export default tseslint.config(
     },
   },
   {
+    // shadcn components export their style variants beside the component.
+    files: ['src/components/ui/**'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
+  {
     files: ['*.config.{js,ts}'],
     languageOptions: { globals: globals.node },
   },

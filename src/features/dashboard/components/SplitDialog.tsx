@@ -4,14 +4,15 @@ import { toast } from 'sonner';
 import { Lock, Scale } from 'lucide-react';
 import { formatMoney, minorToMajor, parseMajorToMinor, type BudgetMonth } from '@/domain';
 import { apiClient } from '@/lib/api/client';
+import { refreshBudget } from '@/lib/api/refreshBudget';
 import { fillTo100, isFull, roundPercent, totalOf } from '@/lib/split';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { FieldError } from '@/components/ui/Field';
-import { Input } from '@/components/ui/Input';
-import { Modal } from '@/components/ui/Modal';
-import { SplitBar } from '@/components/ui/SplitBar';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Button } from '@/components/ui/button';
+import { FieldError } from '@/components/shared/Field';
+import { InputGroup } from '@/components/shared/InputGroup';
+import { Modal } from '@/components/shared/Modal';
+import { SplitBar } from '@/components/shared/SplitBar';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import type { BucketSummary } from '@/features/dashboard/summary';
 
 interface SplitDialogProps {
@@ -95,9 +96,7 @@ function SplitForm({
       );
     },
     onSuccess: () => {
-      for (const key of ['dashboard', 'buckets', 'reports']) {
-        queryClient.invalidateQueries({ queryKey: [key, user?.id] });
-      }
+      refreshBudget(queryClient, user?.id, 'buckets');
       toast.success('Split saved');
       onDone();
     },
@@ -164,7 +163,7 @@ function SplitForm({
                   <StatusBadge tone="critical">{money(row.spentMinor)} already spent</StatusBadge>
                 )}
               </div>
-              <Input
+              <InputGroup
                 aria-label={`${row.name}, percent`}
                 inputMode="decimal"
                 autoComplete="off"
@@ -176,7 +175,7 @@ function SplitForm({
                 aria-invalid={row.percent === null}
                 onChange={(e) => editPercent(row.id, e.target.value)}
               />
-              <Input
+              <InputGroup
                 aria-label={`${row.name}, amount`}
                 inputMode="decimal"
                 autoComplete="off"
@@ -220,7 +219,7 @@ function SplitForm({
             </p>
           </div>
           {!full && !invalid && (
-            <Button variant="soft" size="sm" icon={Scale} onClick={fill}>
+            <Button variant="outline" size="sm" icon={Scale} onClick={fill}>
               Fill to 100%
             </Button>
           )}

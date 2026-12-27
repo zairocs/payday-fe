@@ -3,11 +3,11 @@ import { Download } from 'lucide-react';
 import { apiClient } from '@/lib/api/client';
 import { downloadFile } from '@/lib/download';
 import { useAuthStore } from '@/store/authStore';
-import { Button } from '@/components/ui/Button';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { PageSkeleton } from '@/components/ui/PageSkeleton';
-import { Panel } from '@/components/ui/Panel';
-import { EmptyState, ErrorState } from '@/components/ui/States';
+import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { PageSkeleton } from '@/components/shared/PageSkeleton';
+import { Panel } from '@/components/shared/Panel';
+import { EmptyState, ErrorState } from '@/components/shared/States';
 import { AuditTable } from '@/features/admin/components/AuditTable';
 
 export function AdminAuditLogPage() {
@@ -19,7 +19,7 @@ export function AdminAuditLogPage() {
   } = useQuery({ queryKey: ['auditLogs'], queryFn: () => apiClient.listAuditLogs() });
 
   if (isError) return <ErrorState title="The audit log didn’t load" onRetry={() => refetch()} />;
-  if (!logs) return <PageSkeleton label="Loading audit log" />;
+  if (!logs) return <PageSkeleton label="Loading audit log" rows={8} />;
 
   function exportCsv() {
     const header = ['timestamp', 'action', 'actorEmail', 'targetEmail', 'reason', 'ipAddress'];
@@ -42,7 +42,7 @@ export function AdminAuditLogPage() {
         description="Every admin and security action. Entries can’t be changed."
         action={
           <Button
-            variant="secondary"
+            variant="outline"
             fullWidth="mobile"
             disabled={logs.length === 0}
             onClick={exportCsv}

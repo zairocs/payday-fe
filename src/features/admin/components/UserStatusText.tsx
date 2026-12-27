@@ -1,5 +1,5 @@
 import { UserStatus } from '@/domain';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { STATUS_LABELS } from '@/features/admin/labels';
 
 /** Account status in neutral text: green and red are kept for money. */
