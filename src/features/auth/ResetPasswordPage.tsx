@@ -66,6 +66,7 @@ export function ResetPasswordPage() {
         <div>
           <PasswordField
             label="New password"
+            placeholder="Create a new password"
             autoComplete="new-password"
             hint="At least 8 characters."
             error={errors.password?.message}
@@ -75,6 +76,7 @@ export function ResetPasswordPage() {
         </div>
         <PasswordField
           label="Confirm password"
+          placeholder="Enter it again"
           autoComplete="new-password"
           error={errors.confirm?.message}
           {...form.register('confirm')}

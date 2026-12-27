@@ -47,6 +47,7 @@ export function ForgotPasswordPage() {
         <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-5">
           <TextField
             label="Email"
+            placeholder="name@example.com"
             type="email"
             autoComplete="email"
             error={errors.email?.message}

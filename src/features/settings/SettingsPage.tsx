@@ -254,7 +254,15 @@ function Settings({ user }: { user: User }) {
         onSave={(name) => save({ name }, 'Name saved')}
         onClose={() => setEditingName(false)}
       >
-        {(input) => <TextField label="Name" autoComplete="name" autoFocus {...input} />}
+        {(input) => (
+          <TextField
+            label="Name"
+            placeholder="Enter your name"
+            autoComplete="name"
+            autoFocus
+            {...input}
+          />
+        )}
       </EditSettingDialog>
       <EditSettingDialog
         open={editingThreshold}

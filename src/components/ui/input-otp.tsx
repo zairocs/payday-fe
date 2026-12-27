@@ -27,7 +27,8 @@ const InputOTPSlot = React.forwardRef<
   HTMLDivElement,
   React.ComponentPropsWithoutRef<'div'> & { index: number; invalid?: boolean }
 >(({ index, invalid, className, ...props }, ref) => {
-  const { char, hasFakeCaret, isActive } = React.useContext(OTPInputContext).slots[index] ?? {};
+  const { char, placeholderChar, hasFakeCaret, isActive } =
+    React.useContext(OTPInputContext).slots[index] ?? {};
   return (
     <div
       ref={ref}
@@ -39,7 +40,11 @@ const InputOTPSlot = React.forwardRef<
       )}
       {...props}
     >
-      {char}
+      {char ?? (
+        <span className="font-normal text-muted-foreground" aria-hidden="true">
+          {!isActive && placeholderChar}
+        </span>
+      )}
       {hasFakeCaret && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="h-5 w-px bg-foreground motion-safe:animate-pulse" />

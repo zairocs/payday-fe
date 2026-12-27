@@ -54,12 +54,14 @@ export function RegisterPage() {
         <FormError>{errors.root?.message}</FormError>
         <TextField
           label="Full name"
+          placeholder="Enter your full name"
           autoComplete="name"
           error={errors.name?.message}
           {...form.register('name')}
         />
         <TextField
           label="Email"
+          placeholder="name@example.com"
           type="email"
           autoComplete="email"
           error={errors.email?.message}
@@ -68,6 +70,7 @@ export function RegisterPage() {
         <div>
           <PasswordField
             label="Password"
+            placeholder="Create a password"
             autoComplete="new-password"
             hint="At least 8 characters."
             error={errors.password?.message}

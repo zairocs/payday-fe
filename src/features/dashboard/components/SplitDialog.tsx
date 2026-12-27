@@ -164,6 +164,7 @@ function SplitForm({
               </div>
               <InputGroup
                 aria-label={`${row.name}, percent`}
+                placeholder="0"
                 inputMode="decimal"
                 autoComplete="off"
                 className="money pr-8 text-right"
@@ -176,6 +177,7 @@ function SplitForm({
               />
               <InputGroup
                 aria-label={`${row.name}, amount`}
+                placeholder="0.00"
                 inputMode="decimal"
                 autoComplete="off"
                 className="money text-right"

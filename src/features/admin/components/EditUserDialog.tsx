@@ -57,6 +57,7 @@ function EditUserForm({ user, onDone }: { user: User; onDone: () => void }) {
     <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
       <TextField
         label="Name"
+        placeholder="Enter their full name"
         autoFocus
         autoComplete="off"
         error={errors.name?.message}
@@ -64,6 +65,7 @@ function EditUserForm({ user, onDone }: { user: User; onDone: () => void }) {
       />
       <TextField
         label="Email"
+        placeholder="name@example.com"
         type="email"
         autoComplete="off"
         hint="They sign in with this email."

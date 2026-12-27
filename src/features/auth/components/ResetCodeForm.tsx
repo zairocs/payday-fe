@@ -69,6 +69,7 @@ export function ResetCodeForm({ email }: { email: string }) {
           id={id}
           autoFocus
           maxLength={LENGTH}
+          placeholder={'–'.repeat(LENGTH)}
           pattern={REGEXP_ONLY_DIGITS}
           // Lets a code copied as "123 456" be pasted.
           pasteTransformer={(text) => text.replace(/\D/g, '')}

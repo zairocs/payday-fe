@@ -115,6 +115,7 @@ function NewLoanForm({
       />
       <TextField
         label={lent ? 'Who did you lend to?' : 'Who did you borrow from?'}
+        placeholder="Enter the person’s name"
         autoComplete="off"
         error={errors.person?.message}
         {...form.register('person')}

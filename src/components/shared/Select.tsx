@@ -20,6 +20,8 @@ export interface SelectProps {
   value: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
+  /** Shown when nothing is chosen. */
+  placeholder?: string;
   /** Shows an X inside the box that calls this. Leave it out when there is nothing to clear. */
   onClear?: () => void;
   /** Read out for the X, such as "Clear month". */
@@ -42,6 +44,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
     onBlur,
     onClear,
     clearLabel = 'Clear',
+    placeholder = 'Choose an option',
     name,
     disabled,
     size = 'md',
@@ -60,7 +63,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
         {...trigger}
       >
         <span className="truncate">
-          <SelectValue />
+          <SelectValue placeholder={placeholder} />
         </span>
       </SelectTrigger>
       <SelectContent collisionPadding={12}>

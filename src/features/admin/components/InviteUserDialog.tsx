@@ -52,6 +52,7 @@ function InviteUserForm({ onDone }: { onDone: () => void }) {
     <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
       <TextField
         label="Name"
+        placeholder="Enter their full name"
         autoFocus
         autoComplete="off"
         error={errors.name?.message}
@@ -59,6 +60,7 @@ function InviteUserForm({ onDone }: { onDone: () => void }) {
       />
       <TextField
         label="Email"
+        placeholder="name@example.com"
         type="email"
         autoComplete="off"
         error={errors.email?.message}

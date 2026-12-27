@@ -72,6 +72,7 @@ export function BucketFields() {
               <div className="col-span-3 sm:col-span-1">
                 <TextField
                   label="Bucket"
+                  placeholder="Bucket name"
                   autoComplete="off"
                   error={rowErrors?.name?.message}
                   {...form.register(`buckets.${i}.name`)}
@@ -79,6 +80,7 @@ export function BucketFields() {
               </div>
               <TextField
                 label="Share, %"
+                placeholder="0"
                 inputMode="decimal"
                 autoComplete="off"
                 className="money"
