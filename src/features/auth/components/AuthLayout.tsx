@@ -1,8 +1,7 @@
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Link } from 'react-router-dom';
-import { CircleAlert } from 'lucide-react';
+import { ChartNoAxesColumn, CircleAlert, PiggyBank, Wallet } from 'lucide-react';
 import { Logo } from '@/components/Logo';
-import { SplitExample } from '@/features/auth/components/SplitExample';
 
 interface AuthLayoutProps {
   title: string;
@@ -10,6 +9,24 @@ interface AuthLayoutProps {
   children: React.ReactNode;
   footer: React.ReactNode;
 }
+
+const POINTS = [
+  {
+    icon: PiggyBank,
+    title: 'Savings come first',
+    text: 'Your salary is split into buckets, and savings are locked away on payday.',
+  },
+  {
+    icon: Wallet,
+    title: 'One amount to check',
+    text: 'See what’s safe to spend across your everyday buckets.',
+  },
+  {
+    icon: ChartNoAxesColumn,
+    title: 'Everything in one place',
+    text: 'Track expenses, bills, loans and the things you’re saving for.',
+  },
+];
 
 /** Shared frame for signed-out pages: the product on the left (desktop only), the form on the right. */
 export function AuthLayout({ title, description, children, footer }: AuthLayoutProps) {
@@ -26,10 +43,19 @@ export function AuthLayout({ title, description, children, footer }: AuthLayoutP
             Know what’s safe to spend until next payday.
           </p>
           <p className="mt-4 max-w-md text-base text-muted-foreground">
-            Paydrop splits your salary the day it arrives. Savings are set aside first, and you see
-            what’s left to spend.
+            A budget that starts when your salary arrives, not on the 1st.
           </p>
-          <SplitExample />
+          <ul className="mt-10 max-w-md divide-y border-y">
+            {POINTS.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="flex gap-4 py-4">
+                <Icon className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+                <div>
+                  <p className="font-semibold">{title}</p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       </aside>
 
