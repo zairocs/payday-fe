@@ -68,37 +68,69 @@ export function getMonthsLeft(dueMonth: string, now: Date = new Date()): number 
 
 type FundProgress = Pick<
   SinkingFund,
-  'targetMinor' | 'savedMinor' | 'dueMonth' | 'contributedMonthKey' | 'contributedMinor'
+  | 'targetMinor'
+  | 'savedMinor'
+  | 'dueMonth'
+  | 'contributionMinor'
+  | 'everyMonths'
+  | 'contributedMonthKey'
+  | 'contributedMinor'
 >;
 
-export function getContributedThisMonthMinor(
-  fund: Pick<SinkingFund, 'contributedMonthKey' | 'contributedMinor'>,
+/** What was already added in the current month, or in the last 12 months for a yearly amount. */
+export function getContributedThisPeriodMinor(
+  fund: Pick<SinkingFund, 'contributedMonthKey' | 'contributedMinor' | 'everyMonths'>,
   now: Date = new Date(),
 ): number {
-  return fund.contributedMonthKey === getMonthKey(now) ? (fund.contributedMinor ?? 0) : 0;
+  if (!fund.contributedMonthKey) return 0;
+  const monthsAgo = -getMonthsUntil(fund.contributedMonthKey, now);
+  return monthsAgo < (fund.everyMonths ?? 1) ? (fund.contributedMinor ?? 0) : 0;
 }
 
 /**
- * What to set aside each month. Worked out from the balance at the start of this month, so adding
- * this month's amount doesn't lower it.
+ * What to add each month, or each year for a yearly fund. Worked out from the balance at the start
+ * of the period, so adding the amount doesn't lower it.
  */
+export function getFundContributionMinor(fund: FundProgress, now: Date = new Date()): number {
+  if (fund.savedMinor >= fund.targetMinor) return 0;
+  const needed = fund.targetMinor - fund.savedMinor + getContributedThisPeriodMinor(fund, now);
+  if (fund.dueMonth) return Math.ceil(needed / getMonthsLeft(fund.dueMonth, now));
+  return Math.min(needed, fund.contributionMinor ?? 0);
+}
+
+/** The same per month. A yearly amount counts as a twelfth. */
 export function calculateSinkingFundMonthlyNeedMinor(
   fund: FundProgress,
   now: Date = new Date(),
 ): number {
-  if (fund.savedMinor >= fund.targetMinor) return 0;
-  const savedBefore = fund.savedMinor - getContributedThisMonthMinor(fund, now);
-  return Math.ceil((fund.targetMinor - savedBefore) / getMonthsLeft(fund.dueMonth, now));
+  return Math.ceil(getFundContributionMinor(fund, now) / (fund.everyMonths ?? 1));
 }
 
-/** What is still to be added this month. Zero once this month's amount is in. */
-export function getSinkingFundDueThisMonthMinor(
-  fund: FundProgress,
-  now: Date = new Date(),
-): number {
-  const due =
-    calculateSinkingFundMonthlyNeedMinor(fund, now) - getContributedThisMonthMinor(fund, now);
+/** What is still to be added now. Zero once this month's or year's amount is in. */
+export function getSinkingFundDueNowMinor(fund: FundProgress, now: Date = new Date()): number {
+  const due = getFundContributionMinor(fund, now) - getContributedThisPeriodMinor(fund, now);
   return Math.max(0, Math.min(due, fund.targetMinor - fund.savedMinor));
+}
+
+/**
+ * The month (YYYY-MM) the fund is meant to be full. For a fixed amount, that's when the last
+ * payment lands if each one is made on time, starting now or when the next is due.
+ */
+export function getFundReadyMonth(fund: FundProgress, now: Date = new Date()): string {
+  if (fund.dueMonth) return fund.dueMonth;
+  const every = fund.everyMonths ?? 1;
+  const dueNow = getSinkingFundDueNowMinor(fund, now);
+  const left = fund.targetMinor - fund.savedMinor - dueNow;
+  const later = left > 0 ? Math.ceil(left / Math.max(1, fund.contributionMinor ?? 1)) : 0;
+  if (later === 0) return getMonthKey(now);
+  const from = dueNow > 0 || !fund.contributedMonthKey ? getMonthKey(now) : fund.contributedMonthKey;
+  return addMonths(from, later * every);
+}
+
+function addMonths(monthKey: string, months: number): string {
+  const [year, month] = monthKey.split('-').map(Number) as [number, number];
+  const total = year * 12 + month - 1 + months;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
 }
 
 export function getTotalSinkingMonthlyNeedMinor(

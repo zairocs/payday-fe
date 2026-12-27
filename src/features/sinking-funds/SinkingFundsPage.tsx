@@ -3,17 +3,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Plus, Trash2 } from 'lucide-react';
 import {
-  calculateSinkingFundMonthlyNeedMinor,
+  getFundContributionMinor,
   formatMoney,
+  getFundReadyMonth,
   getMonthsUntil,
-  getSinkingFundDueThisMonthMinor,
+  getSinkingFundDueNowMinor,
   getTotalSinkingMonthlyNeedMinor,
   type SinkingFund,
 } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { refreshBudget } from '@/lib/api/refreshBudget';
 import { useIdempotencyKey } from '@/lib/api/useIdempotencyKey';
-import { formatMonth } from '@/lib/date';
+import { formatMonth, formatMonths } from '@/lib/date';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/shared/IconButton';
@@ -57,12 +58,12 @@ export function SinkingFundsPage() {
     mutationFn: (fund: SinkingFund) =>
       apiClient.addSinkingContribution(
         fund.id,
-        getSinkingFundDueThisMonthMinor(fund),
+        getSinkingFundDueNowMinor(fund),
         keyFor([fund.id, fund.version]),
       ),
     onSuccess: (_data, fund) => {
       refreshBudget(queryClient, user?.id, 'sinkingFunds');
-      toast.success(`${money(getSinkingFundDueThisMonthMinor(fund))} added to ${fund.name}`);
+      toast.success(`${money(getSinkingFundDueNowMinor(fund))} added to ${fund.name}`);
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -88,16 +89,22 @@ export function SinkingFundsPage() {
   const query = search.trim().toLowerCase();
   const shown = funds
     .filter((fund) => fund.name.toLowerCase().includes(query))
-    .sort((a, b) => a.dueMonth.localeCompare(b.dueMonth));
+    .sort((a, b) => getFundReadyMonth(a).localeCompare(getFundReadyMonth(b)));
   const isDone = (fund: SinkingFund) => fund.savedMinor >= fund.targetMinor;
   const total = (key: 'savedMinor' | 'targetMinor') => funds.reduce((sum, f) => sum + f[key], 0);
 
   const due = (fund: SinkingFund) => {
-    const month = formatMonth(fund.dueMonth, locale);
-    const months = getMonthsUntil(fund.dueMonth);
+    const ready = getFundReadyMonth(fund);
+    const month = formatMonth(ready, locale);
+    const months = getMonthsUntil(ready);
+    if (!fund.dueMonth) {
+      if (isDone(fund)) return 'You can buy it now';
+      if (months === 0) return 'You can buy it this month';
+      return `You can buy it in ${month}, ${formatMonths(months)} left`;
+    }
     if (months < 0) return `Was due ${month}`;
     if (months === 0) return `Due this month, ${month}`;
-    return `Due ${month}, ${months} ${months === 1 ? 'month' : 'months'} left`;
+    return `Due ${month}, ${formatMonths(months)} left`;
   };
   const progress = (fund: SinkingFund) => {
     const percent = (fund.savedMinor / Math.max(1, fund.targetMinor)) * 100;
@@ -113,27 +120,30 @@ export function SinkingFundsPage() {
       </>
     );
   };
-  const monthly = (fund: SinkingFund) =>
+  const contribution = (fund: SinkingFund) =>
     isDone(fund) ? (
       <StatusBadge tone="good">Target reached</StatusBadge>
     ) : (
-      <span className="money font-semibold">
-        {money(calculateSinkingFundMonthlyNeedMinor(fund))}
-      </span>
+      <>
+        <p className="money font-semibold">{money(getFundContributionMinor(fund))}</p>
+        <p className="text-sm text-muted-foreground">
+          {fund.everyMonths === 12 ? 'every year' : 'every month'}
+        </p>
+      </>
     );
   const actions = (fund: SinkingFund) => (
     <div className="flex items-center justify-end gap-2">
-      {!isDone(fund) && getSinkingFundDueThisMonthMinor(fund) === 0 && (
+      {!isDone(fund) && getSinkingFundDueNowMinor(fund) === 0 && (
         <span className="flex-1 md:flex-none">
           <StatusBadge tone="good">Added</StatusBadge>
         </span>
       )}
-      {getSinkingFundDueThisMonthMinor(fund) > 0 && (
+      {getSinkingFundDueNowMinor(fund) > 0 && (
         <Button
           variant="outline"
           size="sm"
           className="flex-1 md:flex-none"
-          aria-label={`Add this month’s ${money(getSinkingFundDueThisMonthMinor(fund))} to ${fund.name}`}
+          aria-label={`Add ${money(getSinkingFundDueNowMinor(fund))} to ${fund.name}`}
           disabled={contributeMutation.isPending}
           loading={contributeMutation.isPending && contributeMutation.variables.id === fund.id}
           onClick={() => contributeMutation.mutate(fund)}
@@ -161,7 +171,7 @@ export function SinkingFundsPage() {
       ),
     },
     { header: 'Saved', className: 'w-[34%]', cell: progress },
-    { header: 'Each month', numeric: true, cell: monthly },
+    { header: 'To add', numeric: true, cell: contribution },
     {
       header: 'Actions',
       hideHeader: true,
@@ -174,7 +184,7 @@ export function SinkingFundsPage() {
     <div className="space-y-4 md:space-y-5">
       <PageHeader
         title="Sinking funds"
-        description="Save a little each month for costs you know are coming."
+        description="Save a little at a time for things you want to buy and costs you know are coming."
         action={
           <Button fullWidth="mobile" onClick={() => setCreateOpen(true)} icon={Plus}>
             New sinking fund
@@ -186,7 +196,7 @@ export function SinkingFundsPage() {
         <Panel>
           <EmptyState
             title="No sinking funds yet"
-            description="Add a cost you know is coming, like car insurance or Eid, and see how much to set aside each month."
+            description="Add something you’re saving for, like a laptop or car insurance. Choose a date to see how much to add, or an amount to see when you can buy it."
           />
         </Panel>
       ) : (
@@ -195,7 +205,9 @@ export function SinkingFundsPage() {
             label="Sinking fund totals"
             stats={[
               {
-                label: 'To set aside each month',
+                label: funds.some((f) => f.everyMonths === 12)
+                  ? 'Average to set aside each month'
+                  : 'To set aside each month',
                 value: (
                   <Money
                     amountMinor={getTotalSinkingMonthlyNeedMinor(funds)}
@@ -253,12 +265,7 @@ export function SinkingFundsPage() {
                         <p className="break-words font-semibold">{fund.name}</p>
                         <p className="text-sm text-muted-foreground">{due(fund)}</p>
                       </div>
-                      <div className="shrink-0 text-right">
-                        {monthly(fund)}
-                        {!isDone(fund) && (
-                          <p className="text-sm text-muted-foreground">each month</p>
-                        )}
-                      </div>
+                      <div className="shrink-0 text-right">{contribution(fund)}</div>
                     </div>
                     <div>{progress(fund)}</div>
                     {actions(fund)}

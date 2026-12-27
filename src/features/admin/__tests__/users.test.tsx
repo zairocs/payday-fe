@@ -20,10 +20,10 @@ beforeEach(() => {
   vi.restoreAllMocks();
   useAuthStore.setState({ user: admin });
   vi.spyOn(apiClient, 'listAdminUsers').mockImplementation(async () => ({
-    items: [stored, admin],
+    items: [stored],
     page: 1,
     limit: 10,
-    total: 2,
+    total: 1,
     totalPages: 1,
   }));
   vi.spyOn(apiClient, 'getAdminUserDetail').mockImplementation(async () => ({
@@ -62,13 +62,29 @@ const openMenu = async (name: string) =>
 const choose = (name: string) => userEvent.click(screen.getByRole('menuitem', { name }));
 const items = () => screen.getAllByRole('menuitem').map((i) => i.textContent);
 
-it('offers every action for others, but not block or delete for yourself', async () => {
+it('offers every action for others', async () => {
   open('/admin/users');
   await openMenu(user.name);
   expect(items()).toEqual(['View', 'Edit', 'Block', 'Delete']);
-  await userEvent.keyboard('{Escape}');
-  await openMenu(admin.name);
-  expect(items()).toEqual(['View', 'Edit']);
+});
+
+it('offers only Edit on your own page', async () => {
+  useAuthStore.setState({ user: { ...admin, id: user.id } });
+  open(`/admin/users/${user.id}`);
+  await openMenu(user.name);
+  expect(items()).toEqual(['Edit']);
+});
+
+it('says so when nobody else has an account', async () => {
+  vi.mocked(apiClient.listAdminUsers).mockResolvedValue({
+    items: [],
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 0,
+  });
+  open('/admin/users');
+  expect(await screen.findByText('No other users yet')).toBeInTheDocument();
 });
 
 it('deletes only after confirming', async () => {

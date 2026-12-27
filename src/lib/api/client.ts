@@ -154,7 +154,8 @@ export const apiClient = {
   // --- Sinking funds ---
   listSinkingFunds: () => request<SinkingFund[]>('GET', '/sinking-funds'),
   createSinkingFund: (
-    body: Pick<SinkingFund, 'name' | 'targetMinor' | 'savedMinor' | 'dueMonth' | 'bucketId'>,
+    body: Pick<SinkingFund, 'name' | 'targetMinor' | 'savedMinor' | 'bucketId'> &
+      ({ dueMonth: string } | { contributionMinor: number; everyMonths: 1 | 12 }),
   ) => request<SinkingFund>('POST', '/sinking-funds', { body }),
   /** Moves money from the fund's bucket into the fund. */
   addSinkingContribution: (id: string, amountMinor: number, idempotencyKey: string) =>

@@ -14,12 +14,13 @@ import {
   calculateSafeToSpendMinor,
   calculateSavedByWaitingMinor,
   calculateSinkingFundMonthlyNeedMinor,
-  getSinkingFundDueThisMonthMinor,
+  getSinkingFundDueNowMinor,
   can,
   checkAdminActionSafeguards,
   computeWaitUntil,
   formatMoney,
   getBucketHealth,
+  getFundReadyMonth,
   getMonthsLeft,
   isLastActiveSuperAdmin,
   isRecurringDue,
@@ -187,7 +188,7 @@ describe('recurring, wait queue, sinking funds, and loans', () => {
     const january = new Date('2027-01-20T00:00:00Z');
     const fund = { targetMinor: 480_000, savedMinor: 240_000, dueMonth: '2027-06' };
     expect(calculateSinkingFundMonthlyNeedMinor(fund, december)).toBe(40_000);
-    expect(getSinkingFundDueThisMonthMinor(fund, december)).toBe(40_000);
+    expect(getSinkingFundDueNowMinor(fund, december)).toBe(40_000);
 
     const added = {
       ...fund,
@@ -196,10 +197,38 @@ describe('recurring, wait queue, sinking funds, and loans', () => {
       contributedMinor: 40_000,
     };
     expect(calculateSinkingFundMonthlyNeedMinor(added, december)).toBe(40_000);
-    expect(getSinkingFundDueThisMonthMinor(added, december)).toBe(0);
+    expect(getSinkingFundDueNowMinor(added, december)).toBe(0);
     // Next month the same amount is due again.
     expect(calculateSinkingFundMonthlyNeedMinor(added, january)).toBe(40_000);
-    expect(getSinkingFundDueThisMonthMinor(added, january)).toBe(40_000);
+    expect(getSinkingFundDueNowMinor(added, january)).toBe(40_000);
+  });
+
+  it('works out when a fixed yearly or monthly amount reaches the target', () => {
+    const now = new Date('2026-12-20T00:00:00Z');
+    const plan = { targetMinor: 100_000, savedMinor: 0, dueMonth: null, contributionMinor: 40_000 };
+    const yearly = { ...plan, everyMonths: 12 as const };
+    // Payments in Dec 2026, Dec 2027 and Dec 2028; the last is only 20,000.
+    expect(getFundReadyMonth(yearly, now)).toBe('2028-12');
+    expect(getFundReadyMonth({ ...plan, everyMonths: 1 }, now)).toBe('2027-02');
+    expect(calculateSinkingFundMonthlyNeedMinor(yearly, now)).toBe(3_334);
+    expect(getSinkingFundDueNowMinor(yearly, now)).toBe(40_000);
+
+    // Adding this year's amount keeps the date, and nothing is due until 12 months later.
+    const added = {
+      ...yearly,
+      savedMinor: 40_000,
+      contributedMonthKey: '2026-12',
+      contributedMinor: 40_000,
+    };
+    const november = new Date('2027-11-20T00:00:00Z');
+    const nextDecember = new Date('2027-12-20T00:00:00Z');
+    expect(getFundReadyMonth(added, now)).toBe('2028-12');
+    expect(getSinkingFundDueNowMinor(added, november)).toBe(0);
+    expect(getFundReadyMonth(added, november)).toBe('2028-12');
+    expect(getSinkingFundDueNowMinor(added, nextDecember)).toBe(40_000);
+    // A payment that is 3 months late moves the date back 3 months.
+    expect(getFundReadyMonth(added, new Date('2028-03-20T00:00:00Z'))).toBe('2029-03');
+    expect(getFundReadyMonth({ ...yearly, savedMinor: 70_000 }, now)).toBe('2026-12');
   });
 
   it('computes owedToYou and youOwe for open loans only', () => {

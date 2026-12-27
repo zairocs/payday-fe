@@ -45,11 +45,11 @@ This document defines the REST API contract (`/api/v1`) and database schema of t
 | GET/POST/PATCH/DELETE | `/recurring` | `self:budget_manage` | Recurring expenses (day 1–28) |
 | POST | `/recurring/:id/pay` | `self:budget_manage` | `Idempotency-Key`; once a month in the user’s time zone, `409` if already paid |
 | GET/POST/PATCH | `/wait-queue` | `self:budget_manage` | 7-day wait items (`WAITING`/`BOUGHT`/`DROPPED`). `409` when buying before `wait_until`; buying needs an active month |
-| GET/POST/DELETE | `/sinking-funds` | `self:budget_manage` | Target, saved, dueMonth |
+| GET/POST/DELETE | `/sinking-funds` | `self:budget_manage` | Target, saved, and either `dueMonth` or `contributionMinor` with `everyMonths` (1 or 12) |
 | POST | `/sinking-funds/:id/contributions` | `self:budget_manage` | `Idempotency-Key`; logs an expense against the fund's bucket, up to the target |
 | GET/POST | `/loans` | `self:budget_manage` | `LENT` / `BORROWED` |
 | POST | `/loans/:id/repayments` | `self:budget_manage` | `Idempotency-Key`; partial payments allowed, `400` above the remaining balance |
-| GET | `/admin/users` | `users:read` | Search, sort, status/role filters, pagination |
+| GET | `/admin/users` | `users:read` | Search, sort, status/role filters, pagination. Leaves out the admin asking |
 | GET | `/admin/users/:id` | `users:read` | Profile, sessions, activity log, counts, salary and per-bucket totals. No individual expenses |
 | POST | `/admin/users` | `users:create` | Invite / temporary password flow |
 | PATCH | `/admin/users/:id` | `users:update` | Name and email; logged as `USER_UPDATED`. Role change requires `users:role_change` + password confirm |
@@ -87,7 +87,7 @@ Core tables:
 - `expenses` (`id`, `user_id` FK, `budget_month_id` FK, `bucket_id` FK, `amount_minor`, `currency`, `note`, `occurred_at`, `is_credit`, `related_loan_id`, `related_recurring_id`, `related_wait_item_id`, `related_fund_id`)
 - `recurring_expenses` (`id`, `user_id` FK, `name`, `amount_minor`, `currency`, `day_of_month`, `bucket_id` FK, `last_logged_month_key`, `is_active`)
 - `wait_items` (`id`, `user_id` FK, `name`, `price_minor`, `currency`, `bucket_id` FK, `status`, `wait_until`, `resolved_at`)
-- `sinking_funds` (`id`, `user_id` FK, `name`, `target_minor`, `saved_minor`, `currency`, `due_month`, `contributed_month_key`, `contributed_minor`, `bucket_id` FK)
+- `sinking_funds` (`id`, `user_id` FK, `name`, `target_minor`, `saved_minor`, `currency`, `due_month` or `contribution_minor` + `every_months`, `contributed_month_key`, `contributed_minor`, `bucket_id` FK)
 - `loans` (`id`, `user_id` FK, `direction`, `person`, `principal_minor`, `repaid_minor`, `currency`, `bucket_id` FK, `note`, `status`, `settled_at`)
 - `loan_repayments` (`id`, `user_id` FK, `loan_id` FK, `budget_month_id` FK, `bucket_id` FK, `amount_minor`, `currency`, `note`, `repaid_at`)
 - `bucket_transfers` (`id`, `user_id` FK, `budget_month_id` FK, `from_bucket_id` FK, `to_bucket_id` FK, `amount_minor`, `currency`, `reason`, `transferred_at`)

@@ -6,35 +6,78 @@ import { z } from 'zod';
 import {
   calculateSinkingFundMonthlyNeedMinor,
   formatMoney,
+  getFundReadyMonth,
+  getMonthsUntil,
   parseMajorToMinor,
   type Bucket,
 } from '@/domain';
 import { apiClient } from '@/lib/api/client';
-import { localMonthKey } from '@/lib/date';
+import { formatMonth, formatMonths, localMonthKey } from '@/lib/date';
 import { amountField, futureMonthField, optionalAmountField } from '@/lib/validation';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
+import { Segmented } from '@/components/shared/ChoiceGroup';
 import { MoneyField, TextField } from '@/components/shared/Field';
 import { Modal } from '@/components/shared/Modal';
 import { MonthField } from '@/components/shared/PickerField';
 
 const amountOf = (value: string) => Number(value.replace(/,/g, '') || 0);
 
+const MAX_PLAN_MONTHS = 50 * 12;
+const PLANS = [
+  { value: 'AMOUNT', label: 'I’ll add a set amount' },
+  { value: 'DATE', label: 'I need it by a date' },
+] as const;
+const EVERY = [
+  { value: '12', label: 'Every year' },
+  { value: '1', label: 'Every month' },
+] as const;
+
+const fields = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Enter what you’re saving for.')
+    .max(60, 'Keep the name under 60 characters.'),
+  target: amountField,
+  saved: optionalAmountField,
+  every: z.enum(['12', '1']),
+});
+// Only the chosen way of planning is checked; the other one's field is hidden.
 const schema = z
-  .object({
-    name: z
-      .string()
-      .trim()
-      .min(1, 'Enter what you’re saving for.')
-      .max(60, 'Keep the name under 60 characters.'),
-    target: amountField,
-    saved: optionalAmountField,
-    dueMonth: futureMonthField,
-  })
+  .discriminatedUnion('plan', [
+    fields.extend({
+      plan: z.literal('AMOUNT'),
+      contribution: amountField,
+      dueMonth: z.string(),
+    }),
+    fields.extend({
+      plan: z.literal('DATE'),
+      contribution: z.string(),
+      dueMonth: futureMonthField,
+    }),
+  ])
   .refine((v) => amountOf(v.saved) <= amountOf(v.target), {
     path: ['saved'],
-    message: 'This is more than the target.',
+    message: 'This is more than the price.',
+  })
+  .refine((v) => v.plan === 'DATE' || paymentsOf(v) * Number(v.every) <= MAX_PLAN_MONTHS, {
+    path: ['contribution'],
+    message: 'This would take more than 50 years. Enter a larger amount.',
   });
+
+const paymentsOf = (v: { target: string; saved: string; contribution: string }) =>
+  Math.ceil((amountOf(v.target) - amountOf(v.saved)) / amountOf(v.contribution));
+
+/** The part of the request that says how the fund is planned. */
+function planOf(v: FormValues, currency: string) {
+  return v.plan === 'DATE'
+    ? { dueMonth: v.dueMonth }
+    : {
+        contributionMinor: parseMajorToMinor(v.contribution, currency),
+        everyMonths: v.every === '12' ? (12 as const) : (1 as const),
+      };
+}
 type FormValues = z.infer<typeof schema>;
 
 interface NewFundDialogProps {
@@ -65,17 +108,35 @@ function NewFundForm({
   const queryClient = useQueryClient();
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { name: '', target: '', saved: '', dueMonth: localMonthKey(new Date(), 6) },
+    defaultValues: {
+      name: '',
+      target: '',
+      saved: '',
+      plan: 'AMOUNT',
+      every: '12',
+      contribution: '',
+      dueMonth: localMonthKey(new Date(), 6),
+    },
   });
   const { errors } = form.formState;
   const values = form.watch();
-  const monthly =
-    schema.safeParse({ ...values, name: 'preview' }).success &&
-    calculateSinkingFundMonthlyNeedMinor({
-      targetMinor: parseMajorToMinor(values.target, currency),
-      savedMinor: parseMajorToMinor(values.saved || '0', currency),
-      dueMonth: values.dueMonth,
-    });
+  const byAmount = values.plan === 'AMOUNT';
+  const valid = schema.safeParse({ ...values, name: 'preview' }).success;
+  const preview = valid && {
+    dueMonth: null,
+    ...planOf(values, currency),
+    targetMinor: parseMajorToMinor(values.target, currency),
+    savedMinor: parseMajorToMinor(values.saved || '0', currency),
+  };
+
+  function readyText(fund: Parameters<typeof getFundReadyMonth>[0]) {
+    const ready = getFundReadyMonth(fund);
+    const months = getMonthsUntil(ready);
+    const payments = paymentsOf(values);
+    if (months === 0) return 'You can buy it this month.';
+    const kind = values.every === '12' ? 'yearly' : 'monthly';
+    return `You can buy it in ${formatMonth(ready, user?.locale)}, ${formatMonths(months)} from now. That’s ${payments} ${kind} payments, starting this month.`;
+  }
 
   const mutation = useMutation({
     mutationFn: (v: FormValues) =>
@@ -83,7 +144,7 @@ function NewFundForm({
         name: v.name,
         targetMinor: parseMajorToMinor(v.target, currency),
         savedMinor: parseMajorToMinor(v.saved || '0', currency),
-        dueMonth: v.dueMonth,
+        ...planOf(v, currency),
         bucketId: (buckets.find((b) => b.isDefaultSinking) ?? buckets[0])?.id ?? '',
       }),
     onSuccess: () => {
@@ -98,13 +159,13 @@ function NewFundForm({
     <form noValidate onSubmit={form.handleSubmit((v) => mutation.mutate(v))} className="space-y-5">
       <TextField
         label="What are you saving for?"
-        placeholder="Car insurance"
+        placeholder="Laptop"
         autoFocus
         error={errors.name?.message}
         {...form.register('name')}
       />
       <MoneyField
-        label="Target"
+        label="Price or amount needed"
         currency={currency}
         error={errors.target?.message}
         {...form.register('target')}
@@ -116,24 +177,52 @@ function NewFundForm({
         error={errors.saved?.message}
         {...form.register('saved')}
       />
-      <Controller
-        control={form.control}
-        name="dueMonth"
-        render={({ field }) => (
-          <MonthField
-            locale={user?.locale}
-            label="Due month"
-            min={localMonthKey()}
-            hint={
-              monthly
-                ? `Set aside ${formatMoney(monthly, currency, user?.locale)} each month to get there.`
-                : undefined
-            }
-            error={errors.dueMonth?.message}
-            {...field}
-          />
-        )}
+      <Segmented
+        label="How do you want to save?"
+        options={PLANS}
+        value={values.plan}
+        onChange={(plan) => form.setValue('plan', plan)}
       />
+      {byAmount ? (
+        <>
+          <MoneyField
+            label="Amount to add each time"
+            currency={currency}
+            error={errors.contribution?.message}
+            {...form.register('contribution')}
+          />
+          <Segmented
+            label="How often"
+            options={EVERY}
+            value={values.every}
+            onChange={(every) =>
+              form.setValue('every', every, { shouldValidate: form.formState.isSubmitted })
+            }
+          />
+          <p role="status" className="text-sm font-medium empty:hidden">
+            {preview && readyText(preview)}
+          </p>
+        </>
+      ) : (
+        <Controller
+          control={form.control}
+          name="dueMonth"
+          render={({ field }) => (
+            <MonthField
+              locale={user?.locale}
+              label="Due month"
+              min={localMonthKey()}
+              hint={
+                preview
+                  ? `Set aside ${formatMoney(calculateSinkingFundMonthlyNeedMinor(preview), currency, user?.locale)} each month to get there.`
+                  : undefined
+              }
+              error={errors.dueMonth?.message}
+              {...field}
+            />
+          )}
+        />
+      )}
       <Button type="submit" fullWidth loading={mutation.isPending} loadingText="Saving…">
         Save sinking fund
       </Button>

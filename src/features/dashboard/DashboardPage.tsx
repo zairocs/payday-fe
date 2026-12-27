@@ -17,6 +17,7 @@ import {
   calculateSafeToSpendMinor,
   calculateSavedByWaitingMinor,
   formatMoney,
+  getFundReadyMonth,
   getBucketHealth,
 } from '@/domain';
 import { amountOnly } from '@/lib/amount';
@@ -24,6 +25,7 @@ import { apiClient } from '@/lib/api/client';
 import { refreshBudget } from '@/lib/api/refreshBudget';
 import { roundPercent } from '@/lib/split';
 import { cn } from '@/lib/utils';
+import { formatMonth } from '@/lib/date';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -181,7 +183,7 @@ export function DashboardPage() {
         icon: PiggyBank,
         name: f.name,
         kind: 'Sinking fund',
-        when: `due ${new Date(`${f.dueMonth}-01T00:00:00Z`).toLocaleDateString(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' })}`,
+        when: `${f.dueMonth ? 'due' : 'ready'} ${formatMonth(getFundReadyMonth(f), locale)}`,
         amount: money(f.targetMinor),
       })),
   ].slice(0, 5);

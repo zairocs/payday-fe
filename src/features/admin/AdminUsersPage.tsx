@@ -117,7 +117,9 @@ export function AdminUsersPage() {
             }}
           />
         </div>
-        {data.items.length === 0 ? (
+        {data.items.length === 0 && !searched && status === 'ALL' ? (
+          <EmptyState title="No other users yet" description="People you invite will show here." />
+        ) : data.items.length === 0 ? (
           <EmptyState
             title="No users match"
             description="Try another name or email, or show all statuses."

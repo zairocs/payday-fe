@@ -157,7 +157,11 @@ export interface SinkingFund extends BaseEntity {
   targetMinor: number;
   savedMinor: number;
   currency: CurrencyCode;
-  dueMonth: string; // YYYY-MM
+  /** YYYY-MM to be ready by. Null when a fixed amount is added instead. */
+  dueMonth: string | null;
+  /** The fixed amount, and how often it's added: every month or every year. */
+  contributionMinor?: number | null;
+  everyMonths?: 1 | 12 | null;
   /** The month of the latest contribution, and how much was added in it. */
   contributedMonthKey?: string;
   contributedMinor?: number;
