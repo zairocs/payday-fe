@@ -23,12 +23,7 @@ npm run dev   # passes /api on to http://localhost:3000, or to API_URL if set
 
 ## Hosting
 
-The app and API must share one address, because the sign-in cookie is `SameSite=Strict` and the CSP allows only same-origin calls. On Vercel, add this as the first entry of `rewrites` in `vercel.json`, with the API's real address:
-
-```json
-{ "source": "/api/:path*", "destination": "https://YOUR-API.onrender.com/api/:path*" }
-```
-
+The app and API must share one address, because the sign-in cookie is `SameSite=Strict` and the CSP allows only same-origin calls. On Vercel, the first entry of `rewrites` in `vercel.json` forwards `/api` to the API on Render. Change it there if the API moves.
 ## Security Headers
 
 Hosting configuration with strict CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, and `HSTS` is provided in [`vercel.json`](./vercel.json).
