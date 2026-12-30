@@ -21,6 +21,7 @@ import {
   type User,
 } from '@/domain';
 import { apiClient } from '@/lib/api/client';
+import { reload } from '@/lib/api/reload';
 import { downloadFile } from '@/lib/download';
 import { roundPercent } from '@/lib/split';
 import { nameField, optionalAmountField } from '@/lib/validation';
@@ -69,7 +70,7 @@ function Settings({ user }: { user: User }) {
   const signOutOthers = useMutation({
     mutationFn: () => apiClient.revokeOtherSessions(),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['sessions', user.id] });
+      reload(queryClient, ['sessions', user.id]);
       toast.success('Other devices signed out');
     },
     onError: (err: Error) => toast.error(err.message),

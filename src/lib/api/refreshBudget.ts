@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { reload } from '@/lib/api/reload';
 
 /** Everything worked out from budget entries, plus any lists the change also touched. */
 export function refreshBudget(
@@ -7,6 +8,6 @@ export function refreshBudget(
   ...lists: Array<'buckets' | 'loans' | 'recurring' | 'sinkingFunds' | 'waitQueue'>
 ) {
   for (const key of ['dashboard', 'reports', ...lists]) {
-    queryClient.invalidateQueries({ queryKey: [key, userId] });
+    reload(queryClient, [key, userId]);
   }
 }

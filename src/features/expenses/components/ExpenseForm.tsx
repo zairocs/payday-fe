@@ -14,6 +14,7 @@ import {
 import { apiClient } from '@/lib/api/client';
 import { refreshBudget } from '@/lib/api/refreshBudget';
 import { useIdempotencyKey } from '@/lib/api/useIdempotencyKey';
+import { reload } from '@/lib/api/reload';
 import { amountField, bucketField } from '@/lib/validation';
 import { useAuthStore } from '@/store/authStore';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -99,7 +100,7 @@ export function ExpenseForm({ expense, onDone }: { expense?: Expense; onDone: ()
         bucketId: values.bucketId,
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['waitQueue', user?.id] });
+      reload(queryClient, ['waitQueue', user?.id]);
       toast.success('Added to wait queue');
       onDone();
     },

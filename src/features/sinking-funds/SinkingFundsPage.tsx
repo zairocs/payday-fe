@@ -14,6 +14,7 @@ import {
 import { apiClient } from '@/lib/api/client';
 import { refreshBudget } from '@/lib/api/refreshBudget';
 import { useIdempotencyKey } from '@/lib/api/useIdempotencyKey';
+import { reload } from '@/lib/api/reload';
 import { formatMonth, formatMonths } from '@/lib/date';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
@@ -73,7 +74,7 @@ export function SinkingFundsPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiClient.deleteSinkingFund(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['sinkingFunds', user?.id] });
+      reload(queryClient, ['sinkingFunds', user?.id]);
       toast.success('Sinking fund deleted');
     },
     onError: (err: Error) => toast.error(err.message),

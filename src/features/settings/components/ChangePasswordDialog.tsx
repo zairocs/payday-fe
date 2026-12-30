@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { apiClient } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/types';
+import { reload } from '@/lib/api/reload';
 import { newPasswordField } from '@/lib/validation';
 import { Button } from '@/components/ui/button';
 import { PasswordField } from '@/components/shared/Field';
@@ -47,7 +48,7 @@ function ChangePasswordForm({ onDone }: { onDone: () => void }) {
   async function onSubmit(values: FormValues) {
     try {
       await apiClient.changePassword(values.current, values.password);
-      queryClient.invalidateQueries({ queryKey: ['sessions'] });
+      reload(queryClient, ['sessions']);
       toast.success('Password changed');
       onDone();
     } catch (err) {

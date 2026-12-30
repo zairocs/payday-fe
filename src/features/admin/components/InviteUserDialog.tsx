@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { RoleKey, RoleKeySchema } from '@/domain';
 import { apiClient } from '@/lib/api/client';
+import { reload } from '@/lib/api/reload';
 import { emailField, personNameField } from '@/lib/validation';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/shared/Field';
@@ -37,8 +38,8 @@ function InviteUserForm({ onDone }: { onDone: () => void }) {
   async function onSubmit(values: FormValues) {
     try {
       const { emailSent } = await apiClient.createAdminUser(values);
-      queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
-      queryClient.invalidateQueries({ queryKey: ['auditLogs'] });
+      reload(queryClient, ['adminUsers']);
+      reload(queryClient, ['auditLogs']);
       if (emailSent) toast.success('Invite sent');
       else {
         toast.warning(

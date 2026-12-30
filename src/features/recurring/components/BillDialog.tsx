@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { minorToMajor, parseMajorToMinor, type Bucket, type RecurringExpense } from '@/domain';
 import { apiClient } from '@/lib/api/client';
+import { reload } from '@/lib/api/reload';
 import { amountField, bucketField, wholeNumberField } from '@/lib/validation';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
@@ -77,7 +78,7 @@ function BillForm({
       return bill ? apiClient.updateRecurring(bill.id, input) : apiClient.createRecurring(input);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['recurring', user?.id] });
+      reload(queryClient, ['recurring', user?.id]);
       toast.success('Bill saved');
       onDone();
     },

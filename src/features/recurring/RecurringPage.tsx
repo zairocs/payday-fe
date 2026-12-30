@@ -6,6 +6,7 @@ import { formatMoney, type RecurringExpense } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { refreshBudget } from '@/lib/api/refreshBudget';
 import { useIdempotencyKey } from '@/lib/api/useIdempotencyKey';
+import { reload } from '@/lib/api/reload';
 import { formatDate } from '@/lib/date';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
@@ -68,7 +69,7 @@ export function RecurringPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiClient.deleteRecurring(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['recurring', user?.id] });
+      reload(queryClient, ['recurring', user?.id]);
       toast.success('Bill deleted');
     },
     onError: (err: Error) => toast.error(err.message),

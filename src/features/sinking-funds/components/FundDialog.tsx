@@ -15,6 +15,7 @@ import {
   type SinkingFund,
 } from '@/domain';
 import { apiClient } from '@/lib/api/client';
+import { reload } from '@/lib/api/reload';
 import { formatMonth, formatMonths, localMonthKey } from '@/lib/date';
 import { amountField, futureMonthField, optionalAmountField } from '@/lib/validation';
 import { useAuthStore } from '@/store/authStore';
@@ -167,7 +168,7 @@ function FundForm({
       return apiClient.createSinkingFund({ ...input, bucketId });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['sinkingFunds', user?.id] });
+      reload(queryClient, ['sinkingFunds', user?.id]);
       toast.success('Sinking fund saved');
       onDone();
     },
