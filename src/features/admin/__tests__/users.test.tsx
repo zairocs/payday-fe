@@ -2,8 +2,9 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Toaster } from 'sonner';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { BucketType } from '@/domain';
+import { BucketType, UserStatus } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { useAuthStore } from '@/store/authStore';
 import { admin, allocations, dashboard, month, user } from '@/test/fixtures';
@@ -53,6 +54,7 @@ function open(path: string) {
           <Route path="/admin/users" element={<AdminUsersPage />} />
           <Route path="/admin/users/:userId" element={<AdminUserDetailPage />} />
         </Routes>
+        <Toaster />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -65,7 +67,14 @@ const items = () => screen.getAllByRole('menuitem').map((i) => i.textContent);
 it('offers every action for others', async () => {
   open('/admin/users');
   await openMenu(user.name);
-  expect(items()).toEqual(['View', 'Edit', 'Block', 'Delete']);
+  expect(items()).toEqual([
+    'View',
+    'Edit',
+    'Force password reset',
+    'Sign out everywhere',
+    'Block',
+    'Delete',
+  ]);
 });
 
 it('offers only Edit on your own page', async () => {
@@ -73,6 +82,58 @@ it('offers only Edit on your own page', async () => {
   open(`/admin/users/${user.id}`);
   await openMenu(user.name);
   expect(items()).toEqual(['Edit']);
+});
+
+it('offers no reset or sign-out for a blocked account, which has no sessions', async () => {
+  stored = { ...user, status: UserStatus.BLOCKED };
+  open('/admin/users');
+  await openMenu(user.name);
+  expect(items()).toEqual(['View', 'Edit', 'Unblock', 'Delete']);
+});
+
+it('forces a password reset after confirming, and says when the email failed', async () => {
+  const reset = vi
+    .spyOn(apiClient, 'forcePasswordReset')
+    .mockResolvedValueOnce({ emailSent: false })
+    .mockResolvedValueOnce({ emailSent: true });
+  open('/admin/users');
+  for (const message of [/the email couldn’t be sent/, /Reset email sent to/]) {
+    await openMenu(user.name);
+    await choose('Force password reset');
+    await userEvent.click(await screen.findByRole('button', { name: 'Force reset' }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+  }
+  expect(reset).toHaveBeenCalledWith(user.id);
+});
+
+it('signs a user out everywhere after confirming', async () => {
+  const revoke = vi.spyOn(apiClient, 'revokeUserSessions').mockResolvedValue({ revoked: 2 });
+  open('/admin/users');
+  await openMenu(user.name);
+  await choose('Sign out everywhere');
+  expect(revoke).not.toHaveBeenCalled();
+  await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+  await waitFor(() => expect(revoke).toHaveBeenCalledWith(user.id));
+});
+
+it('says “Invite sent” only when the email went out', async () => {
+  const invite = vi.spyOn(apiClient, 'createAdminUser');
+  open('/admin/users');
+  const send = async (emailSent: boolean) => {
+    invite.mockResolvedValueOnce({ ...user, emailSent });
+    await userEvent.click(await screen.findByRole('button', { name: 'Invite user' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await userEvent.type(dialog.getByLabelText('Name'), 'Sara Khan');
+    await userEvent.type(dialog.getByLabelText('Email'), 'sara@example.com');
+    await userEvent.click(dialog.getByRole('button', { name: 'Invite user' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  };
+  await send(false);
+  expect(await screen.findByText(/account was added, but the email/)).toBeInTheDocument();
+  expect(screen.queryByText('Invite sent')).not.toBeInTheDocument();
+  await send(true);
+  expect(await screen.findByText('Invite sent')).toBeInTheDocument();
 });
 
 it('says so when nobody else has an account', async () => {

@@ -5,6 +5,7 @@ import { PermissionKey, can } from '@/domain';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { Toaster } from '@/components/ui/sonner';
 import { AppLayout } from '@/components/AppLayout';
+import { useIdleSignOut } from '@/components/useIdleSignOut';
 import { Logo } from '@/components/Logo';
 import { ErrorState } from '@/components/shared/States';
 import { apiClient } from '@/lib/api/client';
@@ -84,6 +85,7 @@ export function RequireAuth({
   setup?: boolean;
 }) {
   const user = useAuthStore((s) => s.user);
+  useIdleSignOut();
   if (!user) {
     return <Navigate to="/login" replace />;
   }

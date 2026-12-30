@@ -23,6 +23,9 @@ type BucketInput = Pick<Bucket, 'name' | 'percentage' | 'type' | 'color' | 'isDe
 };
 type ExpenseInput = Pick<Expense, 'bucketId' | 'amountMinor' | 'note'>;
 type BillInput = Pick<RecurringExpense, 'name' | 'amountMinor' | 'dayOfMonth' | 'bucketId'>;
+type FundInput = Pick<SinkingFund, 'name' | 'targetMinor' | 'bucketId'> & {
+  savedMinor?: number;
+} & ({ dueMonth: string } | { contributionMinor: number; everyMonths: 1 | 12 });
 
 export interface Dashboard {
   activeMonth: BudgetMonth | null;
@@ -91,6 +94,10 @@ export const apiClient = {
     > & { onboardingCompleted?: true },
   ) => request<User>('PATCH', '/me', { body }),
   listSessions: () => request<UserSession[]>('GET', '/me/sessions'),
+  /** Keeps this device signed in, and signs out the others. */
+  changePassword: (currentPassword: string, password: string) =>
+    request<void>('POST', '/me/password', { body: { currentPassword, password } }),
+  revokeOtherSessions: () => request<{ revoked: number }>('POST', '/me/sessions/revoke-others'),
   exportUserData: () => request<Record<string, unknown>>('GET', '/me/export'),
 
   // --- Budget ---
@@ -156,10 +163,10 @@ export const apiClient = {
 
   // --- Sinking funds ---
   listSinkingFunds: () => request<SinkingFund[]>('GET', '/sinking-funds'),
-  createSinkingFund: (
-    body: Pick<SinkingFund, 'name' | 'targetMinor' | 'savedMinor' | 'bucketId'> &
-      ({ dueMonth: string } | { contributionMinor: number; everyMonths: 1 | 12 }),
-  ) => request<SinkingFund>('POST', '/sinking-funds', { body }),
+  createSinkingFund: (body: FundInput) => request<SinkingFund>('POST', '/sinking-funds', { body }),
+  /** Without `savedMinor`, what is saved stays as it is. */
+  updateSinkingFund: (id: string, body: FundInput) =>
+    request<SinkingFund>('PATCH', `/sinking-funds/${id}`, { body }),
   /** Moves money from the fund's bucket into the fund. */
   addSinkingContribution: (id: string, amountMinor: number, idempotencyKey: string) =>
     request<SinkingFund>('POST', `/sinking-funds/${id}/contributions`, {
@@ -185,7 +192,7 @@ export const apiClient = {
     request<PageResponse<User>>('GET', '/admin/users', { query: { ...query } }),
   getAdminUserDetail: (id: string) => request<AdminUserDetail>('GET', `/admin/users/${id}`),
   createAdminUser: (body: { name: string; email: string; roleKey: RoleKey }) =>
-    request<User>('POST', '/admin/users', { body }),
+    request<User & { emailSent: boolean }>('POST', '/admin/users', { body }),
   updateAdminUser: (id: string, body: { name: string; email: string }) =>
     request<User>('PATCH', `/admin/users/${id}`, { body }),
   setUserBlocked: (id: string, blocked: boolean, reason: string) =>
@@ -195,6 +202,11 @@ export const apiClient = {
   softDeleteUser: (id: string, reason: string) =>
     request<void>('DELETE', `/admin/users/${id}`, { body: { reason } }),
   restoreUser: (id: string) => request<User>('POST', `/admin/users/${id}/restore`),
+  /** Ends the old password at once, and emails a link to choose a new one. */
+  forcePasswordReset: (id: string) =>
+    request<{ emailSent: boolean }>('POST', `/admin/users/${id}/force-reset`),
+  revokeUserSessions: (id: string) =>
+    request<{ revoked: number }>('POST', `/admin/users/${id}/revoke-sessions`),
   listAuditLogs: (query: { page: number; limit: number }) =>
     request<PageResponse<AuditLogEntry>>('GET', '/admin/audit-logs', { query }),
   exportAuditLogs: () => request<string>('GET', '/admin/audit-logs/export', { asText: true }),

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   getFundContributionMinor,
   formatMoney,
@@ -29,12 +29,15 @@ import { SearchInput } from '@/components/shared/SearchInput';
 import { StatStrip } from '@/components/shared/StatStrip';
 import { EmptyState, ErrorState } from '@/components/shared/States';
 import { StatusBadge } from '@/components/shared/StatusBadge';
-import { NewFundDialog } from '@/features/sinking-funds/components/NewFundDialog';
+import { FundDialog } from '@/features/sinking-funds/components/FundDialog';
 
 export function SinkingFundsPage() {
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
-  const [createOpen, setCreateOpen] = useState(false);
+  const [form, setForm] = useState<{ open: boolean; fund: SinkingFund | null }>({
+    open: false,
+    fund: null,
+  });
   const [search, setSearch] = useState('');
   const [deleting, setDeleting] = useState<SinkingFund | null>(null);
 
@@ -152,6 +155,11 @@ export function SinkingFundsPage() {
         </Button>
       )}
       <IconButton
+        label={`Edit ${fund.name}`}
+        onClick={() => setForm({ open: true, fund })}
+        icon={Pencil}
+      />
+      <IconButton
         variant="ghost-destructive"
         label={`Delete ${fund.name}`}
         onClick={() => setDeleting(fund)}
@@ -186,7 +194,11 @@ export function SinkingFundsPage() {
         title="Sinking funds"
         description="Save a little at a time for things you want to buy and costs you know are coming."
         action={
-          <Button fullWidth="mobile" onClick={() => setCreateOpen(true)} icon={Plus}>
+          <Button
+            fullWidth="mobile"
+            onClick={() => setForm({ open: true, fund: null })}
+            icon={Plus}
+          >
             New sinking fund
           </Button>
         }
@@ -277,9 +289,10 @@ export function SinkingFundsPage() {
         </>
       )}
 
-      <NewFundDialog
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
+      <FundDialog
+        open={form.open}
+        onClose={() => setForm((f) => ({ ...f, open: false }))}
+        fund={form.fund}
         buckets={buckets}
         currency={currency}
       />

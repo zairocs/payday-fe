@@ -2,7 +2,17 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Ban, ChevronDown, CircleCheck, Eye, Pencil, RotateCcw, Trash2 } from 'lucide-react';
+import {
+  Ban,
+  ChevronDown,
+  CircleCheck,
+  Eye,
+  KeyRound,
+  LogOut,
+  Pencil,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
 import { PermissionKey, UserStatus, can, type User } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { useAuthStore } from '@/store/authStore';
@@ -29,7 +39,9 @@ export function UserActions({ user, hideView }: UserActionsProps) {
   const actor = useAuthStore((s) => s.user);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [dialog, setDialog] = useState<'edit' | 'block' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<'edit' | 'reset' | 'signOut' | 'block' | 'delete' | null>(
+    null,
+  );
 
   const mutation = useMutation({
     mutationFn: async (action: 'block' | 'unblock' | 'delete' | 'restore') => {
@@ -53,13 +65,41 @@ export function UserActions({ user, hideView }: UserActionsProps) {
     onError: (err: Error) => toast.error(err.message),
   });
 
+  const resetMutation = useMutation({
+    mutationFn: () => apiClient.forcePasswordReset(user.id),
+    onSuccess: ({ emailSent }) => {
+      refreshAdminData(queryClient);
+      if (emailSent) toast.success(`Reset email sent to ${user.email}`);
+      else {
+        toast.warning(
+          'Their old password no longer works, but the email couldn’t be sent. Try again later.',
+          { duration: 10_000 },
+        );
+      }
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+  const signOutMutation = useMutation({
+    mutationFn: () => apiClient.revokeUserSessions(user.id),
+    onSuccess: () => {
+      refreshAdminData(queryClient);
+      toast.success(`${user.name} signed out everywhere`);
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
   const isSelf = user.id === actor?.id;
   const isDeleted = user.deletedAt !== null;
   const canEdit = !isDeleted && can(actor, PermissionKey.USERS_UPDATE);
+  // A blocked account is already signed out, and can't use a reset link.
+  const isActiveOther = !isDeleted && !isSelf && user.status === UserStatus.ACTIVE;
+  const canReset = isActiveOther && can(actor, PermissionKey.USERS_FORCE_RESET);
+  const canSignOut = isActiveOther && can(actor, PermissionKey.USERS_REVOKE_SESSIONS);
   const canBlock = !isDeleted && !isSelf && can(actor, PermissionKey.USERS_BLOCK);
   const canDelete = !isDeleted && !isSelf && can(actor, PermissionKey.USERS_DELETE);
   const canRestore = isDeleted && can(actor, PermissionKey.USERS_RESTORE);
-  if (hideView && !canEdit && !canBlock && !canDelete && !canRestore) return null;
+  const canDoAnything = canEdit || canReset || canSignOut || canBlock || canDelete || canRestore;
+  if (hideView && !canDoAnything) return null;
 
   return (
     <>
@@ -79,6 +119,20 @@ export function UserActions({ user, hideView }: UserActionsProps) {
             />
           )}
           {canEdit && <MenuItem icon={Pencil} label="Edit" onSelect={() => setDialog('edit')} />}
+          {canReset && (
+            <MenuItem
+              icon={KeyRound}
+              label="Force password reset"
+              onSelect={() => setDialog('reset')}
+            />
+          )}
+          {canSignOut && (
+            <MenuItem
+              icon={LogOut}
+              label="Sign out everywhere"
+              onSelect={() => setDialog('signOut')}
+            />
+          )}
           {canBlock &&
             (user.status === UserStatus.BLOCKED ? (
               <MenuItem
@@ -110,6 +164,25 @@ export function UserActions({ user, hideView }: UserActionsProps) {
         </DropdownMenuContent>
       </DropdownMenu>
       <EditUserDialog open={dialog === 'edit'} onClose={() => setDialog(null)} user={user} />
+      <ConfirmDialog
+        open={dialog === 'reset'}
+        onClose={() => setDialog(null)}
+        title={`Force a password reset for ${user.name}?`}
+        description="Their password stops working now and they’re signed out. We’ll email them a link to choose a new one."
+        confirmLabel="Force reset"
+        destructive
+        loadingText="Resetting…"
+        onConfirm={() => resetMutation.mutateAsync()}
+      />
+      <ConfirmDialog
+        open={dialog === 'signOut'}
+        onClose={() => setDialog(null)}
+        title={`Sign ${user.name} out everywhere?`}
+        description="They’ll need to sign in again on every device. Their password stays the same."
+        confirmLabel="Sign out"
+        loadingText="Signing out…"
+        onConfirm={() => signOutMutation.mutateAsync()}
+      />
       <ConfirmDialog
         open={dialog === 'block'}
         onClose={() => setDialog(null)}

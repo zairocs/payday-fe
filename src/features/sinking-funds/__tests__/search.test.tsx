@@ -34,3 +34,17 @@ it('filters funds by name, and can show them all again', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Show all funds' }));
   expect(names()).toHaveLength(2);
 });
+
+it('opens a fund to edit from its row', async () => {
+  useAuthStore.setState({ user });
+  vi.spyOn(apiClient, 'getBuckets').mockResolvedValue(buckets);
+  vi.spyOn(apiClient, 'listSinkingFunds').mockResolvedValue([fund]);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SinkingFundsPage />
+    </QueryClientProvider>,
+  );
+  const [edit] = await screen.findAllByRole('button', { name: `Edit ${fund.name}` });
+  await userEvent.click(edit!);
+  expect(await screen.findByLabelText('What are you saving for?')).toHaveValue(fund.name);
+});

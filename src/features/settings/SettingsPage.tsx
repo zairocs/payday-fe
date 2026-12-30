@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   Clock,
   Download,
+  KeyRound,
   Lock,
   MonitorSmartphone,
   Pencil,
@@ -29,10 +30,12 @@ import { useTheme } from '@/components/useTheme';
 import { Avatar } from '@/components/shared/Avatar';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/shared/ChoiceGroup';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { MoneyField, TextField } from '@/components/shared/Field';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { RowsSkeleton } from '@/components/shared/PageSkeleton';
 import { Panel } from '@/components/shared/Panel';
+import { ChangePasswordDialog } from '@/features/settings/components/ChangePasswordDialog';
 import { EditBucketsDialog } from '@/features/settings/components/EditBucketsDialog';
 import { EditSettingDialog } from '@/features/settings/components/EditSettingDialog';
 import { SettingRow } from '@/features/settings/components/SettingRow';
@@ -54,10 +57,22 @@ function Settings({ user }: { user: User }) {
   const [editingName, setEditingName] = useState(false);
   const [editingThreshold, setEditingThreshold] = useState(false);
   const [editingBuckets, setEditingBuckets] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [signingOutOthers, setSigningOutOthers] = useState(false);
+  const queryClient = useQueryClient();
 
   const { data: sessions } = useQuery({
     queryKey: ['sessions', user.id],
     queryFn: () => apiClient.listSessions(),
+  });
+
+  const signOutOthers = useMutation({
+    mutationFn: () => apiClient.revokeOtherSessions(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['sessions', user.id] });
+      toast.success('Other devices signed out');
+    },
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const { data: buckets } = useQuery({
@@ -129,6 +144,20 @@ function Settings({ user }: { user: User }) {
                   value={theme}
                   onChange={setTheme}
                 />
+              </SettingRow>
+              <SettingRow
+                icon={KeyRound}
+                title="Password"
+                description="Changing it signs out your other devices."
+              >
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label="Change password"
+                  onClick={() => setChangingPassword(true)}
+                >
+                  Change
+                </Button>
               </SettingRow>
               <SettingRow
                 icon={Clock}
@@ -219,7 +248,17 @@ function Settings({ user }: { user: User }) {
               ))}
             </ul>
           </Panel>
-          <Panel title="Signed-in devices" className="flex-1">
+          <Panel
+            title="Signed-in devices"
+            className="flex-1"
+            action={
+              sessions?.some((s) => !s.isCurrent) && (
+                <Button variant="outline" size="sm" onClick={() => setSigningOutOthers(true)}>
+                  Sign out others
+                </Button>
+              )
+            }
+          >
             {!sessions && (
               <div role="status" aria-label="Loading devices">
                 <RowsSkeleton rows={1} />
@@ -287,6 +326,16 @@ function Settings({ user }: { user: User }) {
           />
         )}
       </EditSettingDialog>
+      <ChangePasswordDialog open={changingPassword} onClose={() => setChangingPassword(false)} />
+      <ConfirmDialog
+        open={signingOutOthers}
+        onClose={() => setSigningOutOthers(false)}
+        title="Sign out other devices?"
+        description="They’ll need your password to sign in again. This device stays signed in."
+        confirmLabel="Sign out other devices"
+        loadingText="Signing out…"
+        onConfirm={() => signOutOthers.mutateAsync()}
+      />
       {buckets && (
         <EditBucketsDialog
           open={editingBuckets}

@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -8,8 +9,10 @@ import {
   formatMoney,
   getFundReadyMonth,
   getMonthsUntil,
+  minorToMajor,
   parseMajorToMinor,
   type Bucket,
+  type SinkingFund,
 } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { formatMonth, formatMonths, localMonthKey } from '@/lib/date';
@@ -44,27 +47,29 @@ const fields = z.object({
   every: z.enum(['12', '1']),
 });
 // Only the chosen way of planning is checked; the other one's field is hidden.
-const schema = z
-  .discriminatedUnion('plan', [
-    fields.extend({
-      plan: z.literal('AMOUNT'),
-      contribution: amountField,
-      dueMonth: z.string(),
-    }),
-    fields.extend({
-      plan: z.literal('DATE'),
-      contribution: z.string(),
-      dueMonth: futureMonthField,
-    }),
-  ])
-  .refine((v) => amountOf(v.saved) <= amountOf(v.target), {
-    path: ['saved'],
-    message: 'This is more than the price.',
-  })
-  .refine((v) => v.plan === 'DATE' || paymentsOf(v) * Number(v.every) <= MAX_PLAN_MONTHS, {
-    path: ['contribution'],
-    message: 'This would take more than 50 years. Enter a larger amount.',
-  });
+const schemaFor = (fund: SinkingFund | null) =>
+  z
+    .discriminatedUnion('plan', [
+      fields.extend({
+        plan: z.literal('AMOUNT'),
+        contribution: amountField,
+        dueMonth: z.string(),
+      }),
+      fields.extend({
+        plan: z.literal('DATE'),
+        contribution: z.string(),
+        // An overdue fund can keep its month.
+        dueMonth: fund?.dueMonth ? z.literal(fund.dueMonth).or(futureMonthField) : futureMonthField,
+      }),
+    ])
+    .refine((v) => amountOf(v.saved) <= amountOf(v.target), {
+      path: ['saved'],
+      message: 'This is more than the price.',
+    })
+    .refine((v) => v.plan === 'DATE' || paymentsOf(v) * Number(v.every) <= MAX_PLAN_MONTHS, {
+      path: ['contribution'],
+      message: 'This would take more than 50 years. Enter a larger amount.',
+    });
 
 const paymentsOf = (v: { target: string; saved: string; contribution: string }) =>
   Math.ceil((amountOf(v.target) - amountOf(v.saved)) / amountOf(v.contribution));
@@ -78,44 +83,49 @@ function planOf(v: FormValues, currency: string) {
         everyMonths: v.every === '12' ? (12 as const) : (1 as const),
       };
 }
-type FormValues = z.infer<typeof schema>;
+type FormValues = z.infer<ReturnType<typeof schemaFor>>;
 
-interface NewFundDialogProps {
+interface FundDialogProps {
   open: boolean;
   onClose: () => void;
+  /** The fund being edited, or null for a new one. */
+  fund: SinkingFund | null;
   buckets: Bucket[];
   currency: string;
 }
 
-export function NewFundDialog({ open, onClose, ...rest }: NewFundDialogProps) {
+export function FundDialog({ open, onClose, ...rest }: FundDialogProps) {
   return (
-    <Modal open={open} onClose={onClose} title="New sinking fund">
-      <NewFundForm onDone={onClose} {...rest} />
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={rest.fund ? 'Edit sinking fund' : 'New sinking fund'}
+    >
+      <FundForm onDone={onClose} {...rest} />
     </Modal>
   );
 }
 
-function NewFundForm({
+function FundForm({
   onDone,
+  fund,
   buckets,
   currency,
-}: {
-  onDone: () => void;
-  buckets: Bucket[];
-  currency: string;
-}) {
+}: Omit<FundDialogProps, 'open' | 'onClose'> & { onDone: () => void }) {
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
+  const schema = useMemo(() => schemaFor(fund), [fund]);
+  const typed = (minor?: number | null) => (minor ? minorToMajor(minor, currency).toFixed(2) : '');
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      name: '',
-      target: '',
-      saved: '',
-      plan: 'AMOUNT',
-      every: '12',
-      contribution: '',
-      dueMonth: localMonthKey(new Date(), 6),
+      name: fund?.name ?? '',
+      target: typed(fund?.targetMinor),
+      saved: typed(fund?.savedMinor),
+      plan: fund?.dueMonth ? 'DATE' : 'AMOUNT',
+      every: fund?.everyMonths === 1 ? '1' : '12',
+      contribution: typed(fund?.contributionMinor),
+      dueMonth: fund?.dueMonth ?? localMonthKey(new Date(), 6),
     },
   });
   const { errors } = form.formState;
@@ -124,29 +134,38 @@ function NewFundForm({
   const valid = schema.safeParse({ ...values, name: 'preview' }).success;
   const preview = valid && {
     dueMonth: null,
+    contributedMonthKey: fund?.contributedMonthKey,
+    contributedMinor: fund?.contributedMinor,
     ...planOf(values, currency),
     targetMinor: parseMajorToMinor(values.target, currency),
     savedMinor: parseMajorToMinor(values.saved || '0', currency),
   };
 
-  function readyText(fund: Parameters<typeof getFundReadyMonth>[0]) {
-    const ready = getFundReadyMonth(fund);
+  function readyText(plan: Parameters<typeof getFundReadyMonth>[0]) {
+    const ready = getFundReadyMonth(plan);
     const months = getMonthsUntil(ready);
     const payments = paymentsOf(values);
     if (months === 0) return 'You can buy it this month.';
     const kind = values.every === '12' ? 'yearly' : 'monthly';
-    return `You can buy it in ${formatMonth(ready, user?.locale)}, ${formatMonths(months)} from now. That’s ${payments} ${kind} payments, starting this month.`;
+    return `You can buy it in ${formatMonth(ready, user?.locale)}, ${formatMonths(months)} from now. That’s ${payments} ${kind} payments${fund ? '' : ', starting this month'}.`;
   }
 
   const mutation = useMutation({
-    mutationFn: (v: FormValues) =>
-      apiClient.createSinkingFund({
+    mutationFn: (v: FormValues) => {
+      const savedMinor = parseMajorToMinor(v.saved || '0', currency);
+      const input = {
         name: v.name,
         targetMinor: parseMajorToMinor(v.target, currency),
-        savedMinor: parseMajorToMinor(v.saved || '0', currency),
+        // Left out when unchanged, so an amount added meanwhile isn't undone.
+        ...(savedMinor !== fund?.savedMinor && { savedMinor }),
         ...planOf(v, currency),
-        bucketId: (buckets.find((b) => b.isDefaultSinking) ?? buckets[0])?.id ?? '',
-      }),
+      };
+      if (fund) {
+        return apiClient.updateSinkingFund(fund.id, { ...input, bucketId: fund.bucketId });
+      }
+      const bucketId = (buckets.find((b) => b.isDefaultSinking) ?? buckets[0])?.id ?? '';
+      return apiClient.createSinkingFund({ ...input, bucketId });
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sinkingFunds', user?.id] });
       toast.success('Sinking fund saved');

@@ -36,10 +36,16 @@ function InviteUserForm({ onDone }: { onDone: () => void }) {
 
   async function onSubmit(values: FormValues) {
     try {
-      await apiClient.createAdminUser(values);
+      const { emailSent } = await apiClient.createAdminUser(values);
       queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
       queryClient.invalidateQueries({ queryKey: ['auditLogs'] });
-      toast.success('Invite sent');
+      if (emailSent) toast.success('Invite sent');
+      else {
+        toast.warning(
+          'The account was added, but the email couldn’t be sent. To send another, choose “Force password reset” in their Actions menu.',
+          { duration: 10_000 },
+        );
+      }
       onDone();
     } catch (err) {
       form.setError('email', {
