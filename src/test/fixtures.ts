@@ -117,7 +117,12 @@ export const expenses: Expense[] = [
   expenseOf('Cinema', 'Fun', 4_200),
 ];
 
-export const dashboard = { activeMonth: month, buckets, allocations, expenses };
+export const dashboard = {
+  activeMonth: month,
+  buckets,
+  allocations: allocations.map((a) => ({ ...a, salaryMinor: a.allocatedMinor })),
+  expenses,
+};
 
 export const bill: RecurringExpense = {
   ...base('gym'),

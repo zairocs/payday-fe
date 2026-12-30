@@ -429,7 +429,7 @@ export function DashboardPage() {
           open={splitOpen}
           onClose={() => setSplitOpen(false)}
           month={activeMonth}
-          buckets={summaries}
+          buckets={summaries.map((b, i) => ({ ...b, salaryMinor: allocations[i]!.salaryMinor }))}
         />
       )}
       <MoveMoneyDialog

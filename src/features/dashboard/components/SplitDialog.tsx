@@ -5,7 +5,7 @@ import { Lock, Scale } from 'lucide-react';
 import { formatMoney, minorToMajor, parseMajorToMinor, type BudgetMonth } from '@/domain';
 import { apiClient } from '@/lib/api/client';
 import { refreshBudget } from '@/lib/api/refreshBudget';
-import { fillTo100, isFull, roundPercent, totalOf } from '@/lib/split';
+import { fillTo, percentsOf, roundPercent, totalOf } from '@/lib/split';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
 import { FieldError } from '@/components/shared/Field';
@@ -19,7 +19,8 @@ interface SplitDialogProps {
   open: boolean;
   onClose: () => void;
   month: BudgetMonth;
-  buckets: BucketSummary[];
+  /** With each bucket's part of the salary, without money moved in or out. */
+  buckets: Array<BucketSummary & { salaryMinor: number }>;
 }
 
 export function SplitDialog({ open, onClose, month, buckets }: SplitDialogProps) {
@@ -42,30 +43,27 @@ interface Row {
   locked: boolean;
   spentMinor: number;
   /** Null while the text isn't a usable number. */
-  percent: number | null;
+  amountMinor: number | null;
   percentText: string;
   amountText: string;
+  error: string | null;
   edited: boolean;
+  /** The percentage was typed, not the amount, so rounding may still change the amount. */
+  byPercent: boolean;
 }
-
-const percentText = (percent: number) => String(roundPercent(percent));
 
 function SplitForm({
   onDone,
   month,
   buckets,
-}: {
-  onDone: () => void;
-  month: BudgetMonth;
-  buckets: BucketSummary[];
-}) {
+}: Omit<SplitDialogProps, 'open' | 'onClose'> & { onDone: () => void }) {
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
   const { currency, incomeMinor } = month;
   const money = (minor: number) => formatMoney(minor, currency, user?.locale);
-  const toMinor = (percent: number) => Math.round((incomeMinor * percent) / 100);
-  const amountText = (percent: number) =>
-    minorToMajor(toMinor(percent), currency).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const percentText = (minor: number) => String(roundPercent((minor / incomeMinor) * 100));
+  const amountText = (minor: number) =>
+    minorToMajor(minor, currency).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
   const [showErrors, setShowErrors] = useState(false);
   const [rows, setRows] = useState<Row[]>(() =>
@@ -74,24 +72,29 @@ function SplitForm({
       name: b.name,
       locked: b.locked,
       spentMinor: b.spentMinor,
-      percent: b.percentage,
-      percentText: percentText(b.percentage),
-      amountText: amountText(b.percentage),
+      amountMinor: b.salaryMinor,
+      percentText: String(b.percentage),
+      amountText: amountText(b.salaryMinor),
+      error: null,
       edited: false,
+      byPercent: false,
     })),
   );
 
-  const invalid = rows.some((row) => row.percent === null);
-  const total = totalOf(rows.map((row) => row.percent ?? 0));
-  const full = !invalid && isFull(total);
-  const gap = Math.abs(100 - total);
+  const invalid = rows.some((row) => row.amountMinor === null);
+  const total = totalOf(rows.map((row) => row.amountMinor ?? 0));
+  const amounts = invalid ? null : settle(rows, incomeMinor);
+  const full = amounts !== null;
 
   const mutation = useMutation({
-    // Filling a full split only settles hidden decimals, so the total is exactly 100.
-    mutationFn: () => {
-      const percents = fillTo100(rows.map((row) => ({ ...row, percent: row.percent ?? 0 })));
+    mutationFn: (exact: number[]) => {
+      const percents = percentsOf(exact);
       return apiClient.updateSplit(
-        rows.map((row, i) => ({ bucketId: row.id, percentage: percents[i]! })),
+        rows.map((row, i) => ({
+          bucketId: row.id,
+          percentage: percents[i]!,
+          amountMinor: exact[i]!,
+        })),
       );
     },
     onSuccess: () => {
@@ -106,40 +109,52 @@ function SplitForm({
     setRows((all) => all.map((row) => (row.id === id ? { ...row, ...change, edited: true } : row)));
   }
   function editPercent(id: string, text: string) {
-    const percent = parsePercent(text);
+    const value = parseNumber(text);
+    const error = numberError(text) ?? (value! > 100 ? 'A share can’t be more than 100%.' : null);
+    const amountMinor = error ? null : Math.round((incomeMinor * value!) / 100);
     edit(id, {
       percentText: text,
-      percent,
-      amountText: percent === null ? '' : amountText(percent),
+      amountMinor,
+      amountText: amountMinor === null ? '' : amountText(amountMinor),
+      error,
+      byPercent: true,
     });
   }
   function editAmount(id: string, text: string) {
-    const minor = parseAmount(text, currency);
-    const percent = minor === null || minor > incomeMinor ? null : (minor / incomeMinor) * 100;
+    const value = parseNumber(text);
+    const minor = parseMajorToMinor(value ?? 0, currency);
+    const error =
+      numberError(text) ??
+      (minor > incomeMinor ? 'An amount can’t be more than your salary.' : null);
     edit(id, {
       amountText: text,
-      percent,
-      percentText: percent === null ? '' : percentText(percent),
+      amountMinor: error ? null : minor,
+      percentText: error ? '' : percentText(minor),
+      error,
+      byPercent: false,
     });
   }
   function fill() {
-    const percents = fillTo100(rows.map((row) => ({ ...row, percent: row.percent ?? 0 })));
+    const filled = fillTo(
+      incomeMinor,
+      rows.map((row) => ({ ...row, part: row.amountMinor ?? 0 })),
+    );
     setRows((all) =>
       all.map((row, i) => {
-        const percent = percents[i]!;
-        if (percent === row.percent) return row;
+        const amountMinor = filled[i]!;
+        if (amountMinor === row.amountMinor) return row;
         return {
           ...row,
-          percent,
-          percentText: percentText(percent),
-          amountText: amountText(percent),
+          amountMinor,
+          percentText: percentText(amountMinor),
+          amountText: amountText(amountMinor),
         };
       }),
     );
   }
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (full) mutation.mutate();
+    if (amounts) mutation.mutate(amounts);
     else setShowErrors(true);
   }
 
@@ -158,7 +173,7 @@ function SplitForm({
             >
               <div className="col-span-2 min-w-0 sm:col-span-1">
                 <p className="break-words font-medium">{row.name}</p>
-                {row.percent !== null && row.spentMinor > toMinor(row.percent) && (
+                {row.amountMinor !== null && row.spentMinor > row.amountMinor && (
                   <StatusBadge tone="critical">{money(row.spentMinor)} already spent</StatusBadge>
                 )}
               </div>
@@ -172,7 +187,8 @@ function SplitForm({
                   <span className="pointer-events-none pr-2 text-sm text-muted-foreground">%</span>
                 }
                 value={row.percentText}
-                aria-invalid={row.percent === null}
+                aria-invalid={row.error !== null}
+                aria-describedby={row.error ? `${row.id}-error` : undefined}
                 onChange={(e) => editPercent(row.id, e.target.value)}
               />
               <InputGroup
@@ -183,9 +199,15 @@ function SplitForm({
                 className="money text-right"
                 leading={currency}
                 value={row.amountText}
-                aria-invalid={row.percent === null}
+                aria-invalid={row.error !== null}
+                aria-describedby={row.error ? `${row.id}-error` : undefined}
                 onChange={(e) => editAmount(row.id, e.target.value)}
               />
+              {row.error && (
+                <div role="alert" className="col-span-full sm:text-right">
+                  <FieldError id={`${row.id}-error`}>{row.error}</FieldError>
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -194,7 +216,12 @@ function SplitForm({
 
   return (
     <form noValidate onSubmit={onSubmit}>
-      <SplitBar parts={rows.map((row) => ({ percent: row.percent ?? 0, locked: row.locked }))} />
+      <SplitBar
+        parts={rows.map((row) => ({
+          percent: ((row.amountMinor ?? 0) / incomeMinor) * 100,
+          locked: row.locked,
+        }))}
+      />
       <div className="mt-5 space-y-4">
         {group(
           'To spend',
@@ -210,13 +237,15 @@ function SplitForm({
       <div className="sticky bottom-[calc(-1*var(--pad))] -mx-5 mb-[calc(-1*var(--pad))] border-t bg-popover px-5 pb-[var(--pad)] pt-4 [--pad:max(1.25rem,env(safe-area-inset-bottom))]">
         <div className="flex min-h-11 items-center justify-between gap-4">
           <div aria-live="polite">
-            <p className="money text-lg font-semibold leading-tight">{percentText(total)}% used</p>
+            <p className="money text-lg font-semibold leading-tight">
+              {full ? 100 : percentText(total)}% used
+            </p>
             <p className="money text-sm text-muted-foreground">
               {invalid
                 ? 'Check the marked fields.'
                 : full
                   ? `All of ${money(incomeMinor)} is assigned.`
-                  : `${money(toMinor(gap))} ${total < 100 ? 'left to assign' : 'too much'}`}
+                  : `${money(Math.abs(incomeMinor - total))} ${total < incomeMinor ? 'left to assign' : 'too much'}`}
             </p>
           </div>
           {!full && !invalid && (
@@ -229,7 +258,7 @@ function SplitForm({
           <div role="alert">
             <FieldError id="split-error">
               {invalid
-                ? 'Use percentages from 0 to 100, and amounts up to your salary.'
+                ? 'Fix the marked fields first.'
                 : 'The split must add up to 100%. Press Fill to 100% to share out the difference.'}
             </FieldError>
           </div>
@@ -248,17 +277,31 @@ function SplitForm({
   );
 }
 
-/** Blank counts as zero, so a bucket can be cleared. */
-function parsePercent(text: string): number | null {
-  const value = text.trim();
-  if (value === '') return 0;
-  if (!/^(\d+\.?\d{0,2}|\.\d{1,2})$/.test(value)) return null;
-  return Number(value) <= 100 ? Number(value) : null;
+/**
+ * The amounts to save, or null while they don't add up to the salary. Percentages that add up to
+ * 100 can be a little off in money, so the largest one typed as a percentage takes the difference.
+ */
+function settle(rows: Row[], incomeMinor: number): number[] | null {
+  const amounts = rows.map((row) => row.amountMinor ?? 0);
+  const left = incomeMinor - totalOf(amounts);
+  if (left === 0) return amounts;
+  const percents = rows.map((row) => Number(row.percentText) || 0);
+  if (roundPercent(totalOf(percents)) !== 100) return null;
+  const typed = rows.flatMap((row, i) => (row.byPercent ? [i] : []));
+  if (typed.length === 0) return null;
+  const largest = typed.reduce((a, b) => (amounts[b]! > amounts[a]! ? b : a));
+  amounts[largest]! += left;
+  return amounts[largest]! < 0 ? null : amounts;
 }
 
-function parseAmount(text: string, currency: string): number | null {
+/** Blank counts as zero, so a bucket can be cleared. Null if it isn't a number. */
+function parseNumber(text: string): number | null {
   const value = text.replace(/[,\s]/g, '');
   if (value === '') return 0;
-  if (!/^(\d+\.?\d{0,2}|\.\d{1,2})$/.test(value)) return null;
-  return parseMajorToMinor(value, currency);
+  return /^(\d+\.?\d*|\.\d+)$/.test(value) ? Number(value) : null;
+}
+
+function numberError(text: string): string | null {
+  if (parseNumber(text) === null) return 'Enter a number.';
+  return /\.\d{3,}\s*$/.test(text) ? 'Use at most two decimal places.' : null;
 }

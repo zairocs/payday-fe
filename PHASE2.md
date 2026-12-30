@@ -36,7 +36,7 @@ This document defines the REST API contract (`/api/v1`) and database schema of t
 | GET | `/dashboard` | `self:budget_manage` | Active month, buckets, allocations, that month’s expenses |
 | GET | `/reports` | `self:budget_manage` | All months, allocations, expenses, funds and loans |
 | GET | `/buckets` | `self:budget_manage` | Active buckets for user |
-| PUT | `/buckets` | `self:budget_manage` | Full list. Validates total percentage === 100% and at least one SPEND bucket. `moves` maps each removed bucket to the one taking over its money and records; `400` if it is needed and missing. Also updates the active month |
+| PUT | `/buckets` | `self:budget_manage` | Full list. Validates total percentage === 100% and at least one SPEND bucket. `moves` maps each removed bucket to the one taking over its money and records; `400` if it is needed and missing. Also updates the active month. Percentages have at most two decimals. `amountMinor` on every bucket saves this month's amounts exactly; they must add up to the salary |
 | POST | `/budget-months/salary` | `self:budget_manage` | `Idempotency-Key`; starts new budget month. Optional `carryOverTo` (LOCKED bucket) gets what was left to spend, worked out on the server |
 | GET | `/budget-months` | `self:budget_manage` | Paginated history |
 | PATCH | `/budget-months/active/allocations/:bucketId` | `self:budget_manage` | `transferred` true or false; LOCKED buckets only |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillTo100, isFull, totalOf, type SplitRow } from '@/lib/split';
+import { fillTo, fillTo100, percentsOf, totalOf, type SplitRow } from '@/lib/split';
 
 const spend = (percent: number, edited = false): SplitRow => ({ percent, locked: false, edited });
 const locked = (percent: number, edited = false): SplitRow => ({ percent, locked: true, edited });
@@ -30,7 +30,20 @@ describe('fillTo100', () => {
 
   it('always reaches 100, whatever the rounding', () => {
     const thirds = fillTo100([spend(10), spend(10), spend(10)]);
-    expect(isFull(totalOf(thirds))).toBe(true);
     expect(totalOf(thirds)).toBeCloseTo(100, 9);
+  });
+
+  it('fills amounts without touching typed ones', () => {
+    const row = (part: number, edited = false) => ({ part, locked: false, edited });
+    expect(fillTo(7_500_000, [row(2_250_000), row(500_000, true), row(400_000)])).toEqual([
+      5_943_396, 500_000, 1_056_604,
+    ]);
+  });
+});
+
+describe('percentsOf', () => {
+  it('gives two decimals that add up to 100', () => {
+    expect(percentsOf([500_000, 400_000, 6_600_000])).toEqual([6.67, 5.33, 88]);
+    expect(percentsOf([1, 1, 1, 0])).toEqual([33.34, 33.33, 33.33, 0]);
   });
 });

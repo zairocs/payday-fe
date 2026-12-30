@@ -7,7 +7,8 @@ const bucketRow = z.object({
   percentage: z
     .string()
     .trim()
-    .regex(/^\d{1,3}(\.\d{1,2})?$/, 'Enter a number from 0 to 100.')
+    .regex(/^\d+(\.\d+)?$/, 'Enter a number from 0 to 100.')
+    .refine((v) => !/\.\d{3,}$/.test(v), 'Use at most two decimal places.')
     .refine((v) => !(Number(v) > 100), 'Enter a number from 0 to 100.'),
   type: z.nativeEnum(BucketType),
   color: z.string(),

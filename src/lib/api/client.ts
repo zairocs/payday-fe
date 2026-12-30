@@ -20,6 +20,7 @@ import type { PageRequest, PageResponse } from './types';
 
 type BucketInput = Pick<Bucket, 'name' | 'percentage' | 'type' | 'color' | 'isDefaultSinking'> & {
   id?: string;
+  amountMinor?: number;
 };
 type ExpenseInput = Pick<Expense, 'bucketId' | 'amountMinor' | 'note'>;
 type BillInput = Pick<RecurringExpense, 'name' | 'amountMinor' | 'dayOfMonth' | 'bucketId'>;
@@ -30,7 +31,8 @@ type FundInput = Pick<SinkingFund, 'name' | 'targetMinor' | 'bucketId'> & {
 export interface Dashboard {
   activeMonth: BudgetMonth | null;
   buckets: Bucket[];
-  allocations: BucketAllocation[];
+  /** `salaryMinor` is the bucket's part of the salary, without money moved in or out. */
+  allocations: Array<BucketAllocation & { salaryMinor: number }>;
   expenses: Expense[];
 }
 
@@ -110,13 +112,13 @@ export const apiClient = {
    */
   updateBuckets: (buckets: BucketInput[], moves: Record<string, string> = {}) =>
     request<Bucket[]>('PUT', '/buckets', { body: { buckets, moves } }),
-  /** Changes only the percentages. */
-  async updateSplit(split: Array<{ bucketId: string; percentage: number }>): Promise<Bucket[]> {
-    const next = new Map(split.map((s) => [s.bucketId, s.percentage]));
+  /** Changes only how the salary is split. The amounts are saved exactly. */
+  async updateSplit(
+    split: Array<{ bucketId: string; percentage: number; amountMinor: number }>,
+  ): Promise<Bucket[]> {
+    const next = new Map(split.map(({ bucketId, ...share }) => [bucketId, share]));
     const buckets = await apiClient.getBuckets();
-    return apiClient.updateBuckets(
-      buckets.map((b) => ({ ...b, percentage: next.get(b.id) ?? b.percentage })),
-    );
+    return apiClient.updateBuckets(buckets.map((b) => ({ ...b, ...next.get(b.id) })));
   },
   /**
    * Closes the current month and splits a new salary. `carryOverTo` is a locked bucket that gets
